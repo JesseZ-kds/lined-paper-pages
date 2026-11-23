@@ -2740,6 +2740,9 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.41.1': [
+    ['Subjects', 'shows your subjects wherever they are: a Subjects folder written any way (subjects), in another folder (School/Subjects), or your vault\'s own folders when there is none.'],
+  ],
   '1.41.0': [
     ['Subjects', 'everything in the Subjects folder, beside the files, drawn as your theme draws the file list: a section for each subject (AnuPpuccin\'s rainbow folders too).'],
   ],
@@ -3379,14 +3382,17 @@ function whenText(ms, now = Date.now()) {
 // everything under `root` as a tree: { exists, children: [{ name, path, folder, depth, children } |
 // { name, path, ext }] }, folders first, then by name (as Obsidian's file list sorts them)
 function folderTree(entries, root) {
-  const pre = root + '/';
-  const top = { children: [], exists: entries.some((e) => e.path === root || e.path.startsWith(pre)) };
+  const pre = root ? root + '/' : '';
+  const top = { children: [], exists: !root || entries.some((e) => e.path === root || e.path.startsWith(pre)) };
+  // (the vault's top, when there is no subjects folder: its folders, but Definitions, Quotes …)
+  if (!root) entries = entries.filter((e) => { const first = e.path.split('/')[0]; return e.path.includes('/') || e.folder ? !NOT_SUBJECTS.includes(first) && !first.startsWith('.') : false; });
   const folders = new Map([[root, top]]);
   const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
   const under = entries.filter((e) => e.path.startsWith(pre)).sort((a, b) => a.path.split('/').length - b.path.split('/').length);
+  const parentOf = (path) => (path.includes('/') ? path.replace(/\/[^/]*$/, '') : '');
   const folderOf = (path) => {
     if (folders.has(path)) return folders.get(path);
-    const parent = folderOf(path.replace(/\/[^/]*$/, ''));
+    const parent = folderOf(parentOf(path));
     const node = { name: path.replace(/^.*\//, ''), path, folder: true, depth: path.slice(pre.length).split('/').length - 1, children: [] };
     parent.children.push(node);
     folders.set(path, node);
@@ -3397,7 +3403,7 @@ function folderTree(entries, root) {
     const name = e.path.replace(/^.*\//, '');
     const dot = name.lastIndexOf('.');
     const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-    folderOf(e.path.replace(/\/[^/]*$/, '')).children.push({ name: dot > 0 ? name.slice(0, dot) : name, path: e.path, ext });
+    folderOf(parentOf(e.path)).children.push({ name: dot > 0 ? name.slice(0, dot) : name, path: e.path, ext });
   }
   const sort = (n) => { n.children.sort((a, b) => (!!b.folder - !!a.folder) || byName(a, b)); n.children.forEach((c) => c.folder && sort(c)); };
   sort(top);
@@ -4416,7 +4422,7 @@ module.exports = class LinedPaperPages extends Plugin {
     const v = this.app.vault;
     const files = v.getMarkdownFiles().map((f) => ({ path: f.path, mtime: (f.stat && f.stat.mtime) || 0 }));
     const folders = v.getAllLoadedFiles ? v.getAllLoadedFiles().filter((f) => f.children).map((f) => f.path) : [];
-    return subjectTree(files, folders, this.settings['subjects-folder'] || 'Subjects');
+    return subjectTree(files, folders, this.subjectsRoot() || this.settings['subjects-folder'] || 'Subjects');
   }
   // The canvas of quick links: one subject (a page for each topic, its notes linked), or every subject
   // (a page each: its topics and newest notes, and a link to its own canvas). Made again each time it
@@ -4509,12 +4515,25 @@ module.exports = class LinedPaperPages extends Plugin {
   // subject, everything in it inside, folders first. A click opens a note; a folder opens and closes;
   // right-click for Obsidian's own menu (and New note, New folder, the canvas).
   drawSubjects(el, view = {}) {
+    try { this.drawSubjectsList(el, view); } catch (e) {
+      // (never an empty pane: what went wrong, to tell)
+      console.error('Lined Paper Pages: subjects', e);
+      el.replaceChildren();
+      const d = document.createElement('div'); d.className = 'pane-empty';
+      d.textContent = 'Subjects could not be shown: ' + (e && e.message ? e.message : e);
+      el.appendChild(d);
+    }
+  }
+  drawSubjectsList(el, view = {}) {
     const app = this.app, v = app.vault;
     const mk = (parent, tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; parent.appendChild(e); return e; };
     const icon = (parent, name) => { try { if (OB.setIcon) OB.setIcon(parent, name); } catch (e) { /* */ } return parent; };
     const closed = this._sjClosed || (this._sjClosed = new Set());
-    const root = String(this.settings['subjects-folder'] || 'Subjects').replace(/^\/+|\/+$/g, '');
-    const tree = folderTree(this.vaultEntries(), root);
+    const entries = this.vaultEntries();
+    const named = String(this.settings['subjects-folder'] || 'Subjects').replace(/^\/+|\/+$/g, '') || 'Subjects';
+    const found = this.subjectsRoot(entries);
+    const root = found || named;
+    const tree = folderTree(entries, found);
     const redraw = () => this.drawSubjects(el, view);
     const active = app.workspace.getActiveFile && app.workspace.getActiveFile();
     const keepScroll = el.querySelector('.nav-files-container');
@@ -4526,7 +4545,9 @@ module.exports = class LinedPaperPages extends Plugin {
     const btns = mk(head, 'div', 'nav-buttons-container');
     const button = (ic, label, f) => { const b = mk(btns, 'div', 'clickable-icon nav-action-button'); b.setAttribute('aria-label', label); b.title = label; icon(b, ic); b.addEventListener('click', f); return b; };
     const choices = () => SUBJECT_CHOICES.filter((c) => !tree.children.some((x) => x.folder && x.name.toLowerCase() === c.toLowerCase()));
-    button('folder-plus', 'New subject', () => this.askFolder('New subject', root, redraw, choices()));
+    // (a new subject in the subjects folder; with none, beside the vault's other subjects)
+    const newIn = found || (tree.children.length ? '' : named);
+    button('folder-plus', 'New subject', () => this.askFolder('New subject', newIn, redraw, choices()));
     button('layout-dashboard', 'Canvas: a page for each subject, with quick links', () => this.subjectsCanvas(null));
     const allFolders = [];
     const walk = (n) => { for (const c of n.children || []) if (c.folder) { allFolders.push(c.path); walk(c); } };
@@ -4536,11 +4557,11 @@ module.exports = class LinedPaperPages extends Plugin {
     const box = mk(el, 'div', 'nav-files-container node-insert-event');
     box.style.position = 'relative';
     const list = mk(box, 'div');
-    if (!tree.exists) {
-      const empty = mk(box, 'div', 'pane-empty', `No "${root}" folder yet: a folder in it for each subject (English, History, Science …), a folder in those for each topic.`);
+    if (!tree.children.length) {
+      const empty = mk(box, 'div', 'pane-empty', `No subjects yet: a folder in "${root}" for each subject (English, History, Science …), a folder in those for each topic.`);
       const b = mk(empty, 'div');
       const go = mk(b, 'button', 'mod-cta', 'New subject'); go.type = 'button';
-      go.addEventListener('click', () => this.askFolder('New subject', root, redraw, SUBJECT_CHOICES));
+      go.addEventListener('click', () => this.askFolder('New subject', newIn, redraw, SUBJECT_CHOICES));
       return;
     }
     const spacer = (p) => { const s = mk(p, 'div'); s.style.cssText = 'width: 1px; height: 0.1px; margin-bottom: 0px;'; };
@@ -4585,6 +4606,18 @@ module.exports = class LinedPaperPages extends Plugin {
     };
     draw(list, tree);
     box.scrollTop = top;
+  }
+  // The subjects folder as it is in the vault: the one set (Subjects), in any case, at the top or in
+  // a folder (School/Subjects: the one nearest the top). None: '' (the vault's own folders).
+  subjectsRoot(entries = this.vaultEntries()) {
+    const want = String(this.settings['subjects-folder'] || 'Subjects').replace(/^\/+|\/+$/g, '');
+    const folders = entries.filter((e) => e.folder).map((e) => e.path);
+    if (!want) return '';
+    const exact = folders.find((p) => p === want) || folders.find((p) => p.toLowerCase() === want.toLowerCase());
+    if (exact) return exact;
+    const name = want.replace(/^.*\//, '').toLowerCase();
+    const near = folders.filter((p) => p.replace(/^.*\//, '').toLowerCase() === name).sort((a, b) => a.split('/').length - b.split('/').length)[0];
+    return near || '';
   }
   // every file and folder of the vault: [{ path, folder }]
   vaultEntries() {

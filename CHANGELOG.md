@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.41.1] - 2026-11-23
+
+### Fixed
+- **Subjects showed nothing** when the subjects were not in a folder called exactly "Subjects" at the
+  top of the vault. It now finds the folder however it is written ("subjects") and wherever it is
+  ("School/Subjects", the one nearest the top); with none, it shows the vault's own folders as the
+  subjects (not Definitions, Quotes, Diagrams, Cue cards, Templates or Attachments), as 1.40 did, and
+  New subject puts a new one beside them. If the list ever cannot be drawn, the pane says why
+  instead of staying empty.
+
 ## [1.41.0] - 2026-11-23
 
 ### Changed

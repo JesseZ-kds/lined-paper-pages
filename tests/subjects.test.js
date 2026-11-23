@@ -75,7 +75,7 @@ test('Paper: subjects: everything in the subjects folder in the file list\'s own
     assert.deepEqual(r.opened, ['Subjects/RS/Beginning of Life/IVF.md']);
     assert.equal(r.collapsed, 0);
     assert.equal(r.expanded, 0);
-    assert.match(r.none, /No "Subjects" folder yet/);
+    assert.match(r.none, /No subjects yet: a folder in "Subjects"/);
   } finally {
     await context.close();
   }
@@ -152,6 +152,38 @@ test('New note in a topic: the Cornell template, today\'s date, opened; the stud
     assert.ok(!r.vault.some((p) => /Example|example/.test(p)), 'no example note: ' + r.vault.join(', '));
     assert.deepEqual(r.removed, [true, []], 'the example, as it was made: taken away');
     assert.deepEqual(r.changed, [false, ['Subjects/Example/Beginning of Life (example).md']], 'changed: yours, kept');
+  } finally {
+    await context.close();
+  }
+});
+
+test('the subjects folder found however it is written or wherever it is; none: the vault\'s own folders; never an empty pane', async () => {
+  const { page, context } = await open();
+  try {
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin;
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const sections = () => [...host.querySelectorAll('.nav-files-container > div > .nav-folder > .nav-folder-title')].map((t) => t.dataset.path);
+      const out = {};
+      window.makeVault(plugin, { 'subjects/English/Act 1.md': '', 'Home.md': '' });
+      plugin.drawSubjects(host, {}); out.lower = sections();
+      window.makeVault(plugin, { 'School/Subjects/History/Berlin.md': '', 'School/Other/x.md': '', 'Archive/Subjects/Old/y.md': '' });
+      plugin.drawSubjects(host, {}); out.nested = sections();
+      window.makeVault(plugin, { 'English/Macbeth/Act 1.md': '', 'Science/Cells.md': '', 'Definitions/Foetus.md': '', 'Templates/Cornell note.md': '', 'Home.md': '' });
+      plugin.drawSubjects(host, {}); out.top = sections();
+      out.topFiles = [...host.querySelectorAll('.nav-files-container > div > .nav-file')].length;
+      const was = plugin.vaultEntries;
+      plugin.vaultEntries = () => { throw new Error('broken'); };
+      plugin.drawSubjects(host, {}); out.error = host.textContent;
+      plugin.vaultEntries = was;
+      return out;
+    });
+    assert.deepEqual(r.lower, ['subjects/English'], 'subjects, in small letters');
+    assert.deepEqual(r.nested, ['School/Subjects/History'], 'School/Subjects, the one nearest the top');
+    assert.deepEqual(r.top, ['English', 'Science'], 'no subjects folder: the vault\'s folders, not Definitions or Templates');
+    assert.equal(r.topFiles, 0, 'not the notes at the top (Home)');
+    assert.match(r.error, /Subjects could not be shown: broken/);
   } finally {
     await context.close();
   }
