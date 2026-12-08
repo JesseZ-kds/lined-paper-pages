@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.41.2] - 2026-12-08
+
+### Changed
+- **Subjects tidied up.** Everything in the subjects folder still shows, in Obsidian's own file-list
+  markup (AnuPpuccin's rainbow folders, file icons and folder icons included), and now works more
+  like the file list: drag a note or folder into a pane, Ctrl-hover a note to preview it.
+- **One subjects canvas** (`Subjects.canvas`): a page for each subject, a card of links for each
+  topic. Each subject no longer gets a canvas of its own.
+- The study vault asks for your subjects in one box (English, History, Science, Maths to start).
+- Left out what the notebook shelf of 1.40 needed: subject icons and colours, the second sidebar
+  view, the coloured buttons. (About 200 lines fewer.)
+
 ## [1.41.1] - 2026-11-23
 
 ### Fixed

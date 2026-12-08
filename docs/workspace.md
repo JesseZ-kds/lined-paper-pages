@@ -37,15 +37,17 @@ Attachments/              pictures you paste
 - **Paper: subjects** (the bookshelf icon on the left): everything in the Subjects folder, beside the
   files, drawn exactly as your theme draws the file list (with AnuPpuccin's rainbow folders, each
   subject its own coloured section). A section for each subject, its topics and notes inside, and
-  anything else you keep there (canvases, PDFs, pictures). Click a note to open it; right-click a
-  folder for **New note** (a Cornell note from your template), **New folder**, or a subject's
-  **Canvas**; Obsidian's own menu is there too.
-- **Canvas** (the button at the top): a canvas of quick links with a page for each subject (its
-  topics, its newest notes and a link to its own canvas); a subject's canvas has a page for each
-  topic. Click a link to open the note. It is made again from the folders each time you open it from
-  here; cards and arrows you add are kept.
+  anything else you keep there (canvases, PDFs, pictures). It works like the file list: click a note
+  to open it (Ctrl: a new tab), drag it into a pane, Ctrl-hover to preview it, right-click for
+  Obsidian's own menu, and on a folder **New note** (a Cornell note from your template) and **New
+  folder**.
+- **Canvas** (the button at the top): `Subjects.canvas`, a page for each subject with a card of
+  links for each topic. It is made again from the folders each time you open it from here; cards and
+  arrows you add are kept.
 
-(The folder of subjects: *Settings → Definitions, quotes and diagrams → Folder of your subjects*.)
+(The folder of subjects: *Settings → Definitions, quotes and diagrams → Folder of your subjects*. It
+is found however it is written, also inside another folder; with none, your vault's own folders are
+the subjects.)
 
 ## 2. The window
 

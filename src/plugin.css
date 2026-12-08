@@ -941,19 +941,6 @@ body:not(.lp-tb-at-br, .lp-tb-at-bl) .lp-toolbar { bottom: auto !important; }
 }
 
 /* ---------- SUBJECTS (Paper: subjects): everything in the subjects folder, as the file list ----------
-   The list is Obsidian's own markup (nav-header, nav-files-container, nav-folder, nav-file), so the
-   theme draws it exactly as it draws the files: AnuPpuccin's rainbow folders, its icons, its spacing.
-   Only the pane itself is set here. */
-.lp-subjects.nav-files-explorer { display: flex; flex-direction: column; padding: 0 !important; overflow: hidden; }
-.lp-subjects > .nav-files-container { flex: 1 1 auto; overflow-y: auto; padding: var(--size-4-1, 4px) var(--size-4-3, 12px) var(--size-4-8, 32px); }
-.lp-subjects .pane-empty { padding: var(--size-4-4, 16px); }
-.lp-subjects .pane-empty button { margin-top: var(--size-4-3, 12px); }
-
-/* the box asking for a subject's or a folder's name, and the subjects of a study vault */
-.lp-sj-input { width: 100%; margin-bottom: 10px; }
-.lp-sj-modal-foot { display: flex; justify-content: flex-end; }
-.lp-sj-choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
-.lp-sj-choice { cursor: pointer; border-radius: 999px !important; font-size: var(--font-ui-small); }
-.lp-setup-subjects .lp-sj-choice:not(.is-on) { color: var(--text-muted); }
-.lp-setup-subjects .lp-sj-choice.is-on { color: var(--text-on-accent); background: var(--interactive-accent) !important; }
-.lp-setup-subjects .lp-sj-choice.is-on::before { content: "✓ "; }
+   Obsidian's own file-list markup: the theme draws it as it draws the files (AnuPpuccin's rainbow
+   folders too). Only the pane is set here, as Obsidian sets the file list's. */
+.lp-subjects { display: flex; flex-direction: column; padding: 0 !important; overflow: hidden; }

@@ -69,51 +69,45 @@ test('Paper: subjects: everything in the subjects folder in the file list\'s own
     assert.deepEqual(r.sections, ['Chemistry Higher Tier', 'English', 'History', 'RS'], 'a section for each subject');
     assert.deepEqual(r.rs, ['folder Beginning of Life', 'folder Empty topic', 'folder End of Life', 'file Plan', 'file RS [canvas]'], 'everything in it: folders first, then the files, any kind');
     assert.deepEqual(r.active, ['Subjects/RS/Plan.md'], 'the note open, shown');
-    assert.deepEqual(r.buttons, ['New subject', 'Canvas: a page for each subject, with quick links', 'Collapse all']);
+    assert.deepEqual(r.buttons, ['New subject', 'Subjects canvas (a page for each subject)', 'Collapse all']);
     assert.ok(r.notOurs, 'only what is in the subjects folder');
     assert.deepEqual(r.closed, [true, false]);
     assert.deepEqual(r.opened, ['Subjects/RS/Beginning of Life/IVF.md']);
     assert.equal(r.collapsed, 0);
     assert.equal(r.expanded, 0);
-    assert.match(r.none, /No subjects yet: a folder in "Subjects"/);
+    assert.match(r.none, /No subjects yet: New subject \(above\) makes a folder in "Subjects"/);
   } finally {
     await context.close();
   }
 });
 
-test('canvases of quick links: a page for each subject (its topics, notes and its own canvas), a page for each topic of one; what you add is kept', async () => {
+test('the subjects canvas: a page for each subject, a card of links for each topic; what you add is kept', async () => {
   const { page, context } = await open();
   try {
     const r = await page.evaluate(async () => {
       const plugin = window.plugin, { vault, open } = window.made;
-      await plugin.subjectsCanvas(null);
+      await plugin.openSubjectsCanvas();
       const all = JSON.parse(vault.files['Subjects/Subjects.canvas'].text);
-      const rs = JSON.parse(vault.files['Subjects/RS/RS.canvas'].text);
       // (a card of your own, joined to a page: kept when the canvas is made again)
       all.nodes.push({ id: 'mine', type: 'text', text: 'My plan', x: -400, y: 0, width: 200, height: 60 });
-      all.edges = [{ id: 'e1', fromNode: 'mine', toNode: 'lp-page-0', fromSide: 'right', toSide: 'left' }, { id: 'e2', fromNode: 'mine', toNode: 'gone' }];
+      all.edges = [{ id: 'e1', fromNode: 'mine', toNode: 'lp-page-0' }, { id: 'e2', fromNode: 'mine', toNode: 'gone' }];
       vault.files['Subjects/Subjects.canvas'].text = JSON.stringify(all);
-      await plugin.subjectsCanvas(null);
+      await plugin.openSubjectsCanvas();
       const again = JSON.parse(vault.files['Subjects/Subjects.canvas'].text);
+      const groups = again.nodes.filter((n) => n.type === 'group');
       return {
-        files: Object.keys(vault.files).filter((p) => p.endsWith('.canvas')).sort(), open: open.slice(),
-        pages: all.nodes.filter((n) => n.type === 'group').map((n) => [n.label, n.color || '', n.width, n.height]),
-        rsPage: all.nodes.filter((n) => n.id.startsWith('lp-page-3')).map((n) => n.text || ''),
-        rsTopics: rs.nodes.filter((n) => n.type === 'group').map((n) => n.label),
-        rsLinks: rs.nodes.filter((n) => n.type === 'text' && /\[\[/.test(n.text)).map((n) => n.text),
+        files: Object.keys(vault.files).filter((p) => p.endsWith('.canvas')), open: open.slice(),
+        pages: groups.map((n) => [n.label, n.width, n.height >= 900]),
+        rs: again.nodes.filter((n) => n.id.startsWith('lp-page-3')).map((n) => n.text || ''),
         kept: again.nodes.filter((n) => !n.id.startsWith('lp-')).map((n) => n.id), edges: again.edges.map((e) => e.id),
-        overlap: (() => { const g = again.nodes.filter((n) => n.type === 'group'); return g.some((a, i) => g.some((b, j) => i !== j && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height)); })(),
+        overlap: groups.some((a, i) => groups.some((b, j) => i !== j && a.x < b.x + b.width && b.x < a.x + a.width)),
       };
     });
-    assert.deepEqual(r.files, ['Subjects/Chemistry Higher Tier/Chemistry Higher Tier.canvas', 'Subjects/English/English.canvas', 'Subjects/History/History.canvas', 'Subjects/RS/RS.canvas', 'Subjects/Subjects.canvas'], 'the subjects\' canvas, and each subject\'s own');
+    assert.deepEqual(r.files, ['Subjects/Subjects.canvas'], 'one canvas, in the subjects folder');
     assert.deepEqual(r.open, ['Subjects/Subjects.canvas', 'Subjects/Subjects.canvas']);
-    assert.deepEqual(r.pages.map((p) => p[0]), ['Chemistry Higher Tier', 'English', 'History', 'RS'], 'a page for each subject');
-    assert.deepEqual(r.pages.map((p) => p[1]), ['5', '6', '2', '3'], 'in the theme\'s canvas colours');
-    assert.ok(r.pages.every((p) => p[2] === 640 && p[3] >= 900), 'each the shape of a page');
-    assert.equal(r.overlap, false, 'the pages side by side, none over another');
-    assert.deepEqual(r.rsPage, ['', '# RS\n2 topics · 4 notes · [[Subjects/RS/RS.canvas|RS canvas →]]', '## Beginning of Life\n- [[Subjects/RS/Beginning of Life/Abortion|Abortion]]\n- [[Subjects/RS/Beginning of Life/IVF|IVF]]', '## End of Life\n- [[Subjects/RS/End of Life/Euthanasia|Euthanasia]]', '## Other notes\n- [[Subjects/RS/Plan|Plan]]']);
-    assert.deepEqual(r.rsTopics, ['Beginning of Life', 'End of Life', 'Other notes'], 'one subject\'s canvas: a page for each topic');
-    assert.equal(r.rsLinks.length, 3);
+    assert.deepEqual(r.pages, [['Chemistry Higher Tier', 640, true], ['English', 640, true], ['History', 640, true], ['RS', 640, true]], 'a page for each subject');
+    assert.equal(r.overlap, false, 'side by side');
+    assert.deepEqual(r.rs, ['', '# RS', '## Beginning of Life\n- [[Subjects/RS/Beginning of Life/Abortion|Abortion]]\n- [[Subjects/RS/Beginning of Life/IVF|IVF]]', '## End of Life\n- [[Subjects/RS/End of Life/Euthanasia|Euthanasia]]', '## Other notes\n- [[Subjects/RS/Plan|Plan]]']);
     assert.deepEqual(r.kept, ['mine'], 'your own card kept');
     assert.deepEqual(r.edges, ['e1'], 'its line to a page kept (one to a card no longer there, not)');
   } finally {

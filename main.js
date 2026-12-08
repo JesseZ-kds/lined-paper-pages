@@ -2440,7 +2440,7 @@ function addPaperCommands(plugin) {
   add({ id: 'format-cue-cards', name: 'Note: cue cards for all definitions and quotes', callback: () => plugin.makeFormatCards() });
   add({ id: 'show-cue-cards', name: 'Note: show cue cards beside the note (as you write)', callback: () => plugin.showCardPanel() });
   add({ id: 'subjects', name: 'Paper: subjects (everything in the subjects folder, beside the files)', callback: () => plugin.showSubjects() });
-  add({ id: 'subjects-canvas', name: 'Paper: subjects canvas (a page for each subject, quick links to its topics and notes)', callback: () => plugin.subjectsCanvas(null) });
+  add({ id: 'subjects-canvas', name: 'Paper: subjects canvas (a page for each subject, quick links to its notes)', callback: () => plugin.openSubjectsCanvas() });
   add({
     id: 'edit-cue-cards', name: 'Note: edit cue cards (change, add, take out, move)',
     checkCallback: (checking) => {
@@ -2740,6 +2740,9 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.41.2': [
+    ['Subjects', 'works like the file list: drag a note into a pane, Ctrl-hover to preview it; one canvas, a page for each subject.'],
+  ],
   '1.41.1': [
     ['Subjects', 'shows your subjects wherever they are: a Subjects folder written any way (subjects), in another folder (School/Subjects), or your vault\'s own folders when there is none.'],
   ],
@@ -3287,188 +3290,80 @@ const CueCardsView = class extends (ItemView || class {}) {
   async onOpen() { this.plugin.refreshCardPanel().catch(() => {}); }
 };
 
-// ---------- subjects: everything in the subjects folder (a section for each subject), and its canvases ----------
-// The subjects folder (Settings: Folder of your subjects): a folder in it is a subject, a folder in a
-// subject is a topic. (No such folder: the vault's own folders, but the study vault's others.)
+// ---------- subjects: everything in the subjects folder, as the file list ----------
+// The subjects folder (Settings: Folder of your subjects): a folder in it for each subject, a folder in
+// a subject for each topic. With no such folder, the vault's own folders, but the study vault's others.
 const NOT_SUBJECTS = ['Definitions', 'Quotes', 'Diagrams', 'Cue cards', 'Templates', 'Attachments'];
-// the subjects offered when a study vault is set up (the first ones ticked)
-const SUBJECT_CHOICES = ['English', 'History', 'Science', 'Maths', 'Geography', 'RS', 'Languages', 'Art', 'Music', 'Computing', 'Business', 'PE'];
-// a subject's look: an icon and one of the theme's own colours (AnuPpuccin's, or any theme's).
-// Known subjects by their name; any other, a colour of its own from its name.
-const SUBJECT_LOOKS = [
-  [/english|literature|lit\b|poetry|reading|writing/i, 'book-open', 'purple'],
-  [/history|classics|ancient/i, 'landmark', 'orange'],
-  [/biology|bio\b/i, 'leaf', 'green'],
-  [/chemistry|chem\b/i, 'flask-conical', 'cyan'],
-  [/physics/i, 'atom', 'blue'],
-  [/science/i, 'flask-conical', 'green'],
-  [/math|maths|algebra|geometry|statistic|calculus/i, 'sigma', 'blue'],
-  [/geography|geo\b|earth|environment/i, 'globe', 'cyan'],
-  [/\brs\b|\bre\b|religio|theology|ethics|philosophy|divinity/i, 'scroll-text', 'yellow'],
-  [/french|spanish|german|latin|italian|chinese|mandarin|japanese|language|greek/i, 'languages', 'pink'],
-  [/\bart\b|design|textiles|photograph/i, 'palette', 'pink'],
-  [/music/i, 'music', 'purple'],
-  [/computing|computer|\bit\b|\bict\b|digital|coding|programming/i, 'monitor', 'cyan'],
-  [/business|economics|accounting|enterprise/i, 'briefcase', 'yellow'],
-  [/\bpe\b|sport|physical|health/i, 'dumbbell', 'red'],
-  [/drama|theatre|film|media/i, 'drama', 'red'],
-  [/psychology|sociology/i, 'brain', 'purple'],
-  [/law|politics|government|citizenship/i, 'scale', 'orange'],
-];
-const SUBJECT_COLOURS = ['blue', 'red', 'green', 'purple', 'orange', 'cyan', 'pink', 'yellow'];
-function subjectLook(name) {
-  const known = SUBJECT_LOOKS.find(([re]) => re.test(String(name)));
-  if (known) return { icon: known[1], colour: known[2] };
-  let h = 0;
-  for (const ch of String(name).toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return { icon: 'notebook', colour: SUBJECT_COLOURS[h % SUBJECT_COLOURS.length] };
-}
-const subjectColour = (name) => subjectLook(name).colour;
-// files: [{ path, mtime }]; folders: the folders there are (with no notes in them yet too)
-// → { root, own (a folder of subjects there), subjects: [{ name, path, colour, icon, notes, topics: [{ name, path, notes }], loose, last }] }
-function subjectTree(files, folders, root) {
-  root = String(root || 'Subjects').replace(/^\/+|\/+$/g, '');
-  const pre = root + '/';
-  const own = files.some((f) => f.path.startsWith(pre)) || folders.some((p) => p === root || p.startsWith(pre));
-  const base = own ? pre : '';
-  const subs = new Map();
-  const subject = (name) => {
-    if (!subs.has(name)) subs.set(name, { name, path: base + name, ...subjectLook(name), notes: 0, topics: new Map(), loose: [], last: 0 });
-    return subs.get(name);
-  };
-  const skip = (name) => !own && (NOT_SUBJECTS.includes(name) || name.startsWith('.') || name === root);
-  for (const p of folders) {
-    if (!p.startsWith(base) || p === root) continue;
-    const parts = p.slice(base.length).split('/').filter(Boolean);
-    if (!parts.length || skip(parts[0]) || parts[0].startsWith('.')) continue;
-    const s = subject(parts[0]);
-    if (parts[1] && !s.topics.has(parts[1])) s.topics.set(parts[1], { name: parts[1], path: s.path + '/' + parts[1], notes: [] });
-  }
-  for (const f of files) {
-    if (!f.path.startsWith(base) || !/\.md$/i.test(f.path)) continue;
-    const parts = f.path.slice(base.length).split('/');
-    if (parts.length < 2 || skip(parts[0])) continue;   // (a note at the top: not in a subject)
-    const s = subject(parts[0]);
-    const note = { path: f.path, name: parts[parts.length - 1].replace(/\.md$/i, ''), mtime: f.mtime || 0, subject: parts[0] };
-    s.notes++;
-    s.last = Math.max(s.last, note.mtime);
-    if (parts.length === 2) s.loose.push(note);
-    else {
-      if (!s.topics.has(parts[1])) s.topics.set(parts[1], { name: parts[1], path: s.path + '/' + parts[1], notes: [] });
-      s.topics.get(parts[1]).notes.push(note);
-    }
-  }
-  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
-  const recent = (a, b) => (b.mtime - a.mtime) || byName(a, b);
-  const subjects = [...subs.values()].sort(byName).map((s) => {
-    const topics = [...s.topics.values()].sort(byName);
-    topics.forEach((t) => { t.notes.sort(recent); t.last = Math.max(0, ...t.notes.map((n) => n.mtime)); });
-    s.loose.sort(recent);
-    return { ...s, topics };
-  });
-  const latest = subjects.flatMap((s) => [...s.loose, ...s.topics.flatMap((t) => t.notes)]).filter((n) => n.mtime).sort(recent);
-  return { root, own, subjects, latest };
-}
-// "today", "yesterday", "3 days ago", "12 Mar"
-function whenText(ms, now = Date.now()) {
-  if (!ms) return '';
-  const day = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
-  const n = Math.round((day(now) - day(ms)) / 86400000);
-  if (n <= 0) return 'today';
-  if (n === 1) return 'yesterday';
-  if (n < 7) return `${n} days ago`;
-  return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-}
-// everything under `root` as a tree: { exists, children: [{ name, path, folder, depth, children } |
-// { name, path, ext }] }, folders first, then by name (as Obsidian's file list sorts them)
+const FIRST_SUBJECTS = 'English, History, Science, Maths';
+// Everything under `root` ('' : the vault's top folders): { children: [{ name, path, folder, depth,
+// children } | { name, path, ext }] }, folders first, then by name, as Obsidian's file list sorts them.
 function folderTree(entries, root) {
   const pre = root ? root + '/' : '';
-  const top = { children: [], exists: !root || entries.some((e) => e.path === root || e.path.startsWith(pre)) };
-  // (the vault's top, when there is no subjects folder: its folders, but Definitions, Quotes …)
-  if (!root) entries = entries.filter((e) => { const first = e.path.split('/')[0]; return e.path.includes('/') || e.folder ? !NOT_SUBJECTS.includes(first) && !first.startsWith('.') : false; });
-  const folders = new Map([[root, top]]);
-  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
-  const under = entries.filter((e) => e.path.startsWith(pre)).sort((a, b) => a.path.split('/').length - b.path.split('/').length);
+  if (!root) entries = entries.filter((e) => { const top = e.path.split('/')[0]; return (e.folder || e.path.includes('/')) && !NOT_SUBJECTS.includes(top) && !top.startsWith('.'); });
+  const tree = { children: [] };
+  const folders = new Map([[root, tree]]);
   const parentOf = (path) => (path.includes('/') ? path.replace(/\/[^/]*$/, '') : '');
   const folderOf = (path) => {
-    if (folders.has(path)) return folders.get(path);
-    const parent = folderOf(parentOf(path));
-    const node = { name: path.replace(/^.*\//, ''), path, folder: true, depth: path.slice(pre.length).split('/').length - 1, children: [] };
-    parent.children.push(node);
-    folders.set(path, node);
-    return node;
+    if (!folders.has(path)) {
+      const node = { name: path.replace(/^.*\//, ''), path, folder: true, depth: path.slice(pre.length).split('/').length - 1, children: [] };
+      folderOf(parentOf(path)).children.push(node);
+      folders.set(path, node);
+    }
+    return folders.get(path);
   };
-  for (const e of under) {
+  for (const e of entries.filter((x) => x.path.startsWith(pre) && x.path !== root)) {
     if (e.folder) { folderOf(e.path); continue; }
-    const name = e.path.replace(/^.*\//, '');
-    const dot = name.lastIndexOf('.');
-    const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-    folderOf(parentOf(e.path)).children.push({ name: dot > 0 ? name.slice(0, dot) : name, path: e.path, ext });
+    const name = e.path.replace(/^.*\//, ''), dot = name.lastIndexOf('.');
+    folderOf(parentOf(e.path)).children.push({ name: dot > 0 ? name.slice(0, dot) : name, path: e.path, ext: dot > 0 ? name.slice(dot + 1).toLowerCase() : '' });
   }
-  const sort = (n) => { n.children.sort((a, b) => (!!b.folder - !!a.folder) || byName(a, b)); n.children.forEach((c) => c.folder && sort(c)); };
-  sort(top);
-  return top;
+  const byName = (a, b) => (!!b.folder - !!a.folder) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  const sort = (n) => { n.children.sort(byName); n.children.forEach((c) => c.folder && sort(c)); };
+  sort(tree);
+  return tree;
 }
-// ---------- a canvas of quick links: a page for each subject (or each topic of one subject) ----------
-// Obsidian's canvas colours "1" … "6" follow the theme (red, orange, yellow, green, cyan, purple)
-const CANVAS_COLOUR = { red: '1', pink: '1', orange: '2', yellow: '3', green: '4', cyan: '5', blue: '5', purple: '6' };
-const PAGE_W = 640, PAGE_H = 900, PAGE_GAP = 120, PAGE_ROW = 4;
-const linkTo = (path, name) => `[[${path.replace(/\.md$/i, '')}|${String(name).replace(/[|\]]/g, '')}]]`;
-// the pages: [{ title, colour, sub (a line under the title), boxes: [{ head, lines: ['[[…]]', …] }] }]
-// → canvas nodes, the pages side by side (PAGE_ROW to a row), each a group with its boxes down it
-function canvasPages(pages) {
+// The canvas of the subjects: a page (a group) for each subject, side by side, with a card of links for
+// each of its topics. Your own cards and arrows (anything not lp-…) are kept when it is made again.
+function subjectsCanvas(tree, old) {
+  const W = 640, GAP = 120, files = (n) => (n.folder ? n.children.flatMap(files) : [n]);
+  const link = (f) => `- [[${f.ext === 'md' ? f.path.slice(0, -3) : f.path}|${f.name.replace(/[|\]]/g, '')}]]`;
   const nodes = [];
-  const lineH = 32;
-  const boxH = (b) => 56 + Math.max(1, b.lines.length) * lineH;
-  let rowTop = 0, rowH = 0;
-  pages.forEach((p, i) => {
-    const col = i % PAGE_ROW;
-    if (col === 0 && i) { rowTop += rowH + PAGE_GAP; rowH = 0; }
-    const x = col * (PAGE_W + PAGE_GAP), id = 'lp-page-' + i;
-    const inner = 60 + 110 + p.boxes.reduce((n, b) => n + boxH(b) + 24, 0);
-    const h = Math.max(PAGE_H, inner);
-    rowH = Math.max(rowH, h);
-    const colour = CANVAS_COLOUR[p.colour];
-    nodes.push({ id, type: 'group', x, y: rowTop, width: PAGE_W, height: h, label: p.title, ...(colour ? { color: colour } : {}) });
-    nodes.push({ id: id + '-title', type: 'text', x: x + 40, y: rowTop + 40, width: PAGE_W - 80, height: 110, text: `# ${p.title}` + (p.sub ? `\n${p.sub}` : ''), ...(colour ? { color: colour } : {}) });
-    let y = rowTop + 40 + 110 + 24;
-    p.boxes.forEach((b, k) => {
-      const hb = boxH(b);
-      nodes.push({ id: `${id}-box-${k}`, type: 'text', x: x + 40, y, width: PAGE_W - 80, height: hb, text: `## ${b.head}\n` + (b.lines.length ? b.lines.map((l) => '- ' + l).join('\n') : '*Nothing here yet*') });
-      y += hb + 24;
+  tree.children.filter((s) => s.folder).forEach((s, i) => {
+    const x = i * (W + GAP), id = 'lp-page-' + i;
+    const boxes = s.children.filter((t) => t.folder).map((t) => [t.name, files(t)]);
+    const loose = s.children.filter((t) => !t.folder);
+    if (loose.length) boxes.push([boxes.length ? 'Other notes' : 'Notes', loose]);
+    let y = 150;
+    const cards = boxes.map(([head, list], k) => {
+      const height = 56 + Math.max(1, list.length) * 32;
+      const card = { id: `${id}-box-${k}`, type: 'text', x: x + 40, y, width: W - 80, height, text: `## ${head}\n` + (list.map(link).join('\n') || '*Nothing here yet*') };
+      y += height + 24;
+      return card;
     });
+    nodes.push({ id, type: 'group', x, y: 0, width: W, height: Math.max(900, y + 16), label: s.name, color: String((i % 6) + 1) },
+      { id: id + '-title', type: 'text', x: x + 40, y: 40, width: W - 80, height: 86, text: `# ${s.name}` }, ...cards);
   });
-  return nodes;
-}
-// the canvas text again: the plugin's own nodes (lp-…) new, everything you added kept as it was
-function mergeCanvas(old, nodes) {
   let data = {};
   try { data = old ? JSON.parse(old) : {}; } catch (e) { data = {}; }
-  const mine = (n) => n && typeof n.id === 'string' && n.id.startsWith('lp-');
-  const kept = (data.nodes || []).filter((n) => !mine(n));
-  const all = nodes.concat(kept);
+  const all = nodes.concat((data.nodes || []).filter((n) => !String(n.id).startsWith('lp-')));
   const ids = new Set(all.map((n) => n.id));
-  const edges = (data.edges || []).filter((e) => ids.has(e.fromNode) && ids.has(e.toNode));
-  return JSON.stringify({ ...data, nodes: all, edges }, null, '\t');
+  return JSON.stringify({ ...data, nodes: all, edges: (data.edges || []).filter((e) => ids.has(e.fromNode) && ids.has(e.toNode)) }, null, '\t');
 }
 const SubjectsView = class extends (ItemView || class {}) {
-  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.open = null; }
+  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; }
   getViewType() { return 'lp-subjects'; }
   getDisplayText() { return 'Subjects'; }
   getIcon() { return 'library-big'; }
   async onOpen() {
-    const again = () => { window.clearTimeout(this._t); this._t = window.setTimeout(() => this.draw(), 400); };
+    const again = () => { window.clearTimeout(this._t); this._t = window.setTimeout(() => this.draw(), 300); };
     if (this.registerEvent) {
       for (const e of ['create', 'delete', 'rename']) this.registerEvent(this.plugin.app.vault.on(e, again));
-      this.registerEvent(this.plugin.app.workspace.on('file-open', () => this.draw()));
+      this.registerEvent(this.plugin.app.workspace.on('file-open', again));
     }
     this.draw();
   }
   async onClose() { window.clearTimeout(this._t); }
   draw() { this.plugin.drawSubjects(this.contentEl, this); }
 };
-// (the same, by its earlier name: a sidebar a saved workspace kept from 1.40)
-const SubjectsSideView = class extends SubjectsView { getViewType() { return 'lp-subjects-side'; } };
 
 module.exports = class LinedPaperPages extends Plugin {
   onload() {
@@ -3581,7 +3476,6 @@ module.exports = class LinedPaperPages extends Plugin {
     if (this.registerMarkdownCodeBlockProcessor) this.registerMarkdownCodeBlockProcessor('cuecards', (src, el, ctx) => this.renderCueBlock(src, el, ctx && ctx.sourcePath));
     if (this.registerView && ItemView) this.registerView('lp-cue-cards', (leaf) => new CueCardsView(leaf, this));
     if (this.registerView && ItemView) this.registerView('lp-subjects', (leaf) => new SubjectsView(leaf, this));
-    if (this.registerView && ItemView) this.registerView('lp-subjects-side', (leaf) => new SubjectsSideView(leaf, this));
     const panel = (follow = false) => { window.clearTimeout(this._panelT); this._panelT = window.setTimeout(() => this.refreshCardPanel(follow).catch(() => {}), 500); };
     this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => { const v = leaf && leaf.view; if (v && v.file && v.getViewType && v.getViewType() === 'markdown') { this.cardSource = v.file; panel(); } }));
     if (this.app.workspace.on) this.registerEvent(this.app.workspace.on('editor-change', (ed, info) => { if (info && info.file && info.file === this.cardSource) panel(true); }));
@@ -4414,222 +4308,157 @@ module.exports = class LinedPaperPages extends Plugin {
   // the subjects folder, in the left sidebar beside the files
   async showSubjects() {
     const ws = this.app.workspace;
-    let leaf = ws.getLeavesOfType('lp-subjects')[0] || ws.getLeavesOfType('lp-subjects-side')[0];
+    let leaf = ws.getLeavesOfType('lp-subjects')[0];
     if (!leaf) { leaf = (ws.getLeftLeaf && ws.getLeftLeaf(false)) || ws.getLeaf('tab'); await leaf.setViewState({ type: 'lp-subjects', active: true }); }
     if (ws.revealLeaf) ws.revealLeaf(leaf);
   }
-  subjects() {
+  // every file and folder of the vault: [{ path, folder }]
+  vaultEntries() {
     const v = this.app.vault;
-    const files = v.getMarkdownFiles().map((f) => ({ path: f.path, mtime: (f.stat && f.stat.mtime) || 0 }));
-    const folders = v.getAllLoadedFiles ? v.getAllLoadedFiles().filter((f) => f.children).map((f) => f.path) : [];
-    return subjectTree(files, folders, this.subjectsRoot() || this.settings['subjects-folder'] || 'Subjects');
-  }
-  // The canvas of quick links: one subject (a page for each topic, its notes linked), or every subject
-  // (a page each: its topics and newest notes, and a link to its own canvas). Made again each time it
-  // is opened from here; what you add to it yourself is kept.
-  async subjectsCanvas(subjectPath = null, open = true) {
-    const app = this.app, v = app.vault;
-    const tree = this.subjects();
-    const s = subjectPath && tree.subjects.find((x) => x.path === subjectPath);
-    const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-    const canvasOf = (x) => `${x.path}/${x.name}.canvas`;
-    let path, pages;
-    if (s) {
-      path = canvasOf(s);
-      pages = s.topics.map((t) => ({ title: t.name, colour: s.colour, sub: `${s.name} · ${plural(t.notes.length, 'note')}`, boxes: [{ head: 'Notes', lines: t.notes.map((n) => linkTo(n.path, n.name)) }] }));
-      if (s.loose.length) pages.push({ title: s.topics.length ? 'Other notes' : s.name, colour: s.colour, sub: plural(s.loose.length, 'note'), boxes: [{ head: 'Notes', lines: s.loose.map((n) => linkTo(n.path, n.name)) }] });
-      if (!pages.length) pages.push({ title: s.name, colour: s.colour, sub: 'No notes yet', boxes: [] });
-    } else {
-      const base = tree.own ? tree.root + '/' : '';
-      path = `${base}Subjects.canvas`;
-      pages = tree.subjects.map((x) => ({
-        title: x.name, colour: x.colour,
-        sub: [x.topics.length ? plural(x.topics.length, 'topic') : '', plural(x.notes, 'note'), `[[${canvasOf(x)}|${x.name} canvas →]]`].filter(Boolean).join(' · '),
-        boxes: x.topics.map((t) => ({ head: t.name, lines: t.notes.slice(0, 6).map((n) => linkTo(n.path, n.name)).concat(t.notes.length > 6 ? [`*and ${t.notes.length - 6} more*`] : []) }))
-          .concat(x.loose.length ? [{ head: 'Other notes', lines: x.loose.slice(0, 6).map((n) => linkTo(n.path, n.name)) }] : []),
-      }));
-      if (!pages.length) pages.push({ title: 'Subjects', colour: '', sub: 'No subjects yet', boxes: [] });
+    if (v.getAllLoadedFiles) return v.getAllLoadedFiles().filter((f) => f.path && f.path !== '/').map((f) => ({ path: f.path, folder: !!f.children }));
+    const out = new Map();
+    for (const f of v.getMarkdownFiles()) {
+      const parts = f.path.split('/');
+      for (let i = 1; i < parts.length; i++) out.set(parts.slice(0, i).join('/'), true);
+      out.set(f.path, false);
     }
-    const nodes = canvasPages(pages);
+    return [...out].map(([path, folder]) => ({ path, folder }));
+  }
+  // The subjects folder as it is in the vault: the one set (Subjects) in any case, at the top or in a
+  // folder (School/Subjects: the one nearest the top). None: '' (the vault's own folders).
+  subjectsRoot(entries = this.vaultEntries()) {
+    const want = String(this.settings['subjects-folder'] || 'Subjects').replace(/^\/+|\/+$/g, '').toLowerCase();
+    const name = want.replace(/^.*\//, '');
+    const folders = entries.filter((e) => e.folder).map((e) => e.path).sort((a, b) => a.split('/').length - b.split('/').length);
+    return folders.find((p) => p.toLowerCase() === want) || folders.find((p) => p.replace(/^.*\//, '').toLowerCase() === name) || '';
+  }
+  // the subjects canvas (Subjects/Subjects.canvas), made again from the folders, then opened
+  async openSubjectsCanvas() {
+    const app = this.app, v = app.vault;
+    const entries = this.vaultEntries(), root = this.subjectsRoot(entries);
+    const path = (root ? root + '/' : '') + 'Subjects.canvas';
     let file = v.getAbstractFileByPath(path);
     const old = file ? await v.read(file) : '';
-    const text = mergeCanvas(old, nodes);
-    if (!file) {
-      const dir = path.replace(/\/[^/]*$/, '');
-      if (dir !== path && !v.getAbstractFileByPath(dir)) await v.createFolder(dir).catch(() => {});
-      file = await v.create(path, text);
-    } else if (text !== old) await v.modify(file, text);
-    // (each subject's own canvas made too, so the links to them work)
-    if (!s) for (const x of tree.subjects) if (!v.getAbstractFileByPath(canvasOf(x))) await this.subjectsCanvas(x.path, false);
-    if (open && file && app.workspace.getLeaf) await app.workspace.getLeaf(false).openFile(file);
+    const text = subjectsCanvas(folderTree(entries, root), old);
+    if (!file) file = await v.create(path, text);
+    else if (text !== old) await v.modify(file, text);
+    await app.workspace.getLeaf(false).openFile(file);
     return file;
   }
-  // a new Cornell note in a topic (the template, the date, the title), opened to write in
+  // a new Cornell note in a folder (your template, today's date), opened to write in
   async newNoteIn(folder) {
     const app = this.app, v = app.vault;
     const today = dayString(new Date());
     let name = `${today} New note`, k = 2;
     while (v.getAbstractFileByPath(`${folder}/${name}.md`)) name = `${today} New note ${k++}`;
     const own = v.getAbstractFileByPath('Templates/Cornell note.md');
-    let text = own ? await v.read(own) : (STUDY_VAULT.files().find(([p]) => p === 'Templates/Cornell note.md') || [, ''])[1];
-    text = text.replace(/\{\{date(?::[^}]*)?\}\}/g, today).replace(/\{\{title\}\}/g, name);
-    if (!v.getAbstractFileByPath(folder)) await v.createFolder(folder).catch(() => {});
+    const text = (own ? await v.read(own) : STUDY_VAULT.files().find(([p]) => p === 'Templates/Cornell note.md')[1])
+      .replace(/\{\{date(?::[^}]*)?\}\}/g, today).replace(/\{\{title\}\}/g, name);
     const f = await v.create(`${folder}/${name}.md`, text);
-    if (f && app.workspace.getLeaf) await app.workspace.getLeaf(false).openFile(f);
+    await app.workspace.getLeaf(false).openFile(f);
     return f;
   }
-  // a box asking for a folder's name (a subject, a topic); `choices`: names to pick with one click
-  askFolder(title, parent, then, choices = []) {
+  // a box asking for a new folder's name, made in `parent`
+  askFolder(title, parent, then) {
     if (!Modal) return;
-    const app = this.app;
-    const m = new Modal(app);
-    m.modalEl.addClass('lp-sj-modal');
+    const m = new Modal(this.app);
     m.titleEl.setText(title);
-    const mk = (p, tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; p.appendChild(e); return e; };
-    const inp = mk(m.contentEl, 'input', 'lp-sj-input'); inp.type = 'text'; inp.placeholder = 'Name';
-    const make = async (raw) => {
-      const name = String(raw || '').trim().replace(/[\\/:*?"<>|#^[\]]/g, '');
+    const inp = m.contentEl.createEl ? m.contentEl.createEl('input', { type: 'text', placeholder: 'Name' }) : m.contentEl.appendChild(Object.assign(document.createElement('input'), { type: 'text', placeholder: 'Name' }));
+    inp.style.width = '100%';
+    inp.addEventListener('keydown', async (e) => {
+      if (e.key !== 'Enter') return;
+      const name = inp.value.trim().replace(/[\\/:*?"<>|#^[\]]/g, '');
       if (!name) return;
-      const path = (parent ? parent + '/' : '') + name;
-      if (parent && !app.vault.getAbstractFileByPath(parent)) await app.vault.createFolder(parent).catch(() => {});
-      await app.vault.createFolder(path).catch(() => {});
+      await this.app.vault.createFolder((parent ? parent + '/' : '') + name).catch(() => {});
       m.close();
-      then(path);
-    };
-    if (choices.length) {
-      const row = mk(m.contentEl, 'div', 'lp-sj-choices');
-      for (const c of choices) {
-        const b = mk(row, 'button', 'lp-sj-choice', c); b.type = 'button';
-        b.addEventListener('click', () => make(c));
-      }
-    }
-    const foot = mk(m.contentEl, 'div', 'lp-sj-modal-foot');
-    const ok = mk(foot, 'button', 'mod-cta', 'Make it'); ok.type = 'button';
-    ok.addEventListener('click', () => make(inp.value));
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') make(inp.value); });
+      then();
+    });
     m.open();
     window.setTimeout(() => inp.focus(), 30);
   }
-  // Everything in the subjects folder, as Obsidian's own file list draws it (the same markup: your
-  // theme styles it as it styles the files, AnuPpuccin's rainbow folders too): a section for each
-  // subject, everything in it inside, folders first. A click opens a note; a folder opens and closes;
-  // right-click for Obsidian's own menu (and New note, New folder, the canvas).
+  // Everything in the subjects folder, in Obsidian's own file-list markup, so the theme draws it as it
+  // draws the files (AnuPpuccin's rainbow folders: a coloured section for each subject). Click: open
+  // (Ctrl: in a new tab); drag into a pane; Ctrl-hover: preview; right-click: Obsidian's own menu, and
+  // New note / New folder on a folder. A folder opens and closes. Never an empty pane: an error is said.
   drawSubjects(el, view = {}) {
     try { this.drawSubjectsList(el, view); } catch (e) {
-      // (never an empty pane: what went wrong, to tell)
       console.error('Lined Paper Pages: subjects', e);
       el.replaceChildren();
-      const d = document.createElement('div'); d.className = 'pane-empty';
+      const d = el.appendChild(document.createElement('div'));
+      d.className = 'pane-empty';
       d.textContent = 'Subjects could not be shown: ' + (e && e.message ? e.message : e);
-      el.appendChild(d);
     }
   }
-  drawSubjectsList(el, view = {}) {
+  drawSubjectsList(el, view) {
     const app = this.app, v = app.vault;
-    const mk = (parent, tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; parent.appendChild(e); return e; };
-    const icon = (parent, name) => { try { if (OB.setIcon) OB.setIcon(parent, name); } catch (e) { /* */ } return parent; };
+    const mk = (parent, cls, text) => { const e = document.createElement('div'); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; parent.appendChild(e); return e; };
+    const icon = (e, name) => { try { if (OB.setIcon) OB.setIcon(e, name); } catch (err) { /* */ } return e; };
     const closed = this._sjClosed || (this._sjClosed = new Set());
-    const entries = this.vaultEntries();
-    const named = String(this.settings['subjects-folder'] || 'Subjects').replace(/^\/+|\/+$/g, '') || 'Subjects';
-    const found = this.subjectsRoot(entries);
-    const root = found || named;
-    const tree = folderTree(entries, found);
+    const entries = this.vaultEntries(), root = this.subjectsRoot(entries);
+    const tree = folderTree(entries, root);
     const redraw = () => this.drawSubjects(el, view);
     const active = app.workspace.getActiveFile && app.workspace.getActiveFile();
-    const keepScroll = el.querySelector('.nav-files-container');
-    const top = keepScroll ? keepScroll.scrollTop : 0;
+    const old = el.querySelector('.nav-files-container');
+    const scroll = old ? old.scrollTop : 0;
     el.replaceChildren();
-    el.classList.add('lp-subjects', 'nav-files-explorer');
-    // (the buttons at the top, as on the file list)
-    const head = mk(el, 'div', 'nav-header');
-    const btns = mk(head, 'div', 'nav-buttons-container');
-    const button = (ic, label, f) => { const b = mk(btns, 'div', 'clickable-icon nav-action-button'); b.setAttribute('aria-label', label); b.title = label; icon(b, ic); b.addEventListener('click', f); return b; };
-    const choices = () => SUBJECT_CHOICES.filter((c) => !tree.children.some((x) => x.folder && x.name.toLowerCase() === c.toLowerCase()));
-    // (a new subject in the subjects folder; with none, beside the vault's other subjects)
-    const newIn = found || (tree.children.length ? '' : named);
-    button('folder-plus', 'New subject', () => this.askFolder('New subject', newIn, redraw, choices()));
-    button('layout-dashboard', 'Canvas: a page for each subject, with quick links', () => this.subjectsCanvas(null));
-    const allFolders = [];
-    const walk = (n) => { for (const c of n.children || []) if (c.folder) { allFolders.push(c.path); walk(c); } };
-    walk(tree);
-    const anyOpen = allFolders.some((p) => !closed.has(p));
-    button(anyOpen ? 'chevrons-down-up' : 'chevrons-up-down', anyOpen ? 'Collapse all' : 'Expand all', () => { if (anyOpen) allFolders.forEach((p) => closed.add(p)); else closed.clear(); redraw(); });
-    const box = mk(el, 'div', 'nav-files-container node-insert-event');
-    box.style.position = 'relative';
-    const list = mk(box, 'div');
+    el.classList.add('lp-subjects');
+    // the buttons at the top, as on the file list
+    const buttons = mk(mk(el, 'nav-header'), 'nav-buttons-container');
+    const button = (ic, label, f) => { const b = icon(mk(buttons, 'clickable-icon nav-action-button'), ic); b.setAttribute('aria-label', label); b.addEventListener('click', f); };
+    const into = root || (tree.children.length ? '' : 'Subjects');
+    button('folder-plus', 'New subject', () => this.askFolder('New subject', into, redraw));
+    button('layout-dashboard', 'Subjects canvas (a page for each subject)', () => this.openSubjectsCanvas());
+    const all = [];
+    (function walk(n) { for (const c of n.children) if (c.folder) { all.push(c.path); walk(c); } })(tree);
+    const open = all.some((p) => !closed.has(p));
+    button(open ? 'chevrons-down-up' : 'chevrons-up-down', open ? 'Collapse all' : 'Expand all', () => { if (open) all.forEach((p) => closed.add(p)); else closed.clear(); redraw(); });
+    const box = mk(el, 'nav-files-container node-insert-event');
     if (!tree.children.length) {
-      const empty = mk(box, 'div', 'pane-empty', `No subjects yet: a folder in "${root}" for each subject (English, History, Science …), a folder in those for each topic.`);
-      const b = mk(empty, 'div');
-      const go = mk(b, 'button', 'mod-cta', 'New subject'); go.type = 'button';
-      go.addEventListener('click', () => this.askFolder('New subject', newIn, redraw, SUBJECT_CHOICES));
+      mk(box, 'pane-empty', `No subjects yet: New subject (above) makes a folder in "${into}" for one (${FIRST_SUBJECTS} …), and a folder in it for each topic.`);
       return;
     }
-    const spacer = (p) => { const s = mk(p, 'div'); s.style.cssText = 'width: 1px; height: 0.1px; margin-bottom: 0px;'; };
+    // (Obsidian's markup: a spacer first in each list, then the items; the theme counts on it)
+    const spacer = (p) => { mk(p).style.cssText = 'width: 1px; height: 0.1px; margin-bottom: 0px;'; };
     const menu = (e, node) => {
-      if (!OB.Menu) return;
+      const f = v.getAbstractFileByPath(node.path);
+      if (!OB.Menu || !f) return;
       e.preventDefault();
       const m = new OB.Menu();
       if (node.folder) {
         m.addItem((i) => i.setTitle('New note').setIcon('file-plus').onClick(() => this.newNoteIn(node.path)));
         m.addItem((i) => i.setTitle('New folder').setIcon('folder-plus').onClick(() => this.askFolder('New folder in ' + node.name, node.path, redraw)));
-        if (node.depth === 0) m.addItem((i) => i.setTitle('Canvas: a page for each topic').setIcon('layout-dashboard').onClick(() => this.subjectsCanvas(node.path)));
         m.addSeparator();
       }
-      const f = v.getAbstractFileByPath(node.path);
-      if (f && app.workspace.trigger) app.workspace.trigger('file-menu', m, f, 'file-explorer');
+      app.workspace.trigger('file-menu', m, f, 'file-explorer');
       m.showAtMouseEvent(e);
     };
     const draw = (parent, node) => {
       spacer(parent);
       for (const c of node.children) {
+        const shut = c.folder && closed.has(c.path);
+        const item = mk(parent, 'tree-item ' + (c.folder ? 'nav-folder' : 'nav-file') + (shut ? ' is-collapsed' : ''));
+        const self = mk(item, 'tree-item-self is-clickable ' + (c.folder ? 'nav-folder-title mod-collapsible' : 'nav-file-title tappable' + (active && active.path === c.path ? ' is-active' : '')));
+        self.dataset.path = c.path;
+        self.draggable = true;
+        if (c.folder) icon(mk(self, 'tree-item-icon collapse-icon nav-folder-collapse-indicator' + (shut ? ' is-collapsed' : '')), 'right-triangle');
+        mk(self, 'tree-item-inner ' + (c.folder ? 'nav-folder-title-content' : 'nav-file-title-content'), c.name);
+        if (c.ext && c.ext !== 'md') mk(self, 'nav-file-tag', c.ext);
+        self.addEventListener('contextmenu', (e) => menu(e, c));
+        self.addEventListener('dragstart', (e) => {
+          const f = v.getAbstractFileByPath(c.path), dm = app.dragManager;
+          if (f && dm) dm.onDragStart(e, c.folder ? dm.dragFolder(e, f) : dm.dragFile(e, f));
+        });
         if (c.folder) {
-          const isClosed = closed.has(c.path);
-          const item = mk(parent, 'div', 'tree-item nav-folder' + (isClosed ? ' is-collapsed' : ''));
-          const self = mk(item, 'div', 'tree-item-self nav-folder-title is-clickable mod-collapsible');
-          self.dataset.path = c.path;
-          const ind = mk(self, 'div', 'tree-item-icon collapse-icon nav-folder-collapse-indicator' + (isClosed ? ' is-collapsed' : ''));
-          icon(ind, 'right-triangle');
-          mk(self, 'div', 'tree-item-inner nav-folder-title-content', c.name);
-          self.addEventListener('click', () => { if (closed.has(c.path)) closed.delete(c.path); else closed.add(c.path); redraw(); });
-          self.addEventListener('contextmenu', (e) => menu(e, c));
-          if (!isClosed) draw(mk(item, 'div', 'tree-item-children nav-folder-children'), c);
+          self.addEventListener('click', () => { if (shut) closed.delete(c.path); else closed.add(c.path); redraw(); });
+          if (!shut) draw(mk(item, 'tree-item-children nav-folder-children'), c);
         } else {
-          const item = mk(parent, 'div', 'tree-item nav-file');
-          const self = mk(item, 'div', 'tree-item-self nav-file-title is-clickable tappable' + (active && active.path === c.path ? ' is-active' : ''));
-          self.dataset.path = c.path;
-          mk(self, 'div', 'tree-item-inner nav-file-title-content', c.name);
-          if (c.ext && c.ext !== 'md') mk(self, 'div', 'nav-file-tag', c.ext);
           self.addEventListener('click', (e) => { const f = v.getAbstractFileByPath(c.path); if (f) app.workspace.getLeaf(e.ctrlKey || e.metaKey ? 'tab' : false).openFile(f); });
-          self.addEventListener('contextmenu', (e) => menu(e, c));
+          self.addEventListener('mouseover', (e) => app.workspace.trigger('hover-link', { event: e, source: 'file-explorer', hoverParent: view, targetEl: self, linktext: c.path }));
         }
       }
     };
-    draw(list, tree);
-    box.scrollTop = top;
-  }
-  // The subjects folder as it is in the vault: the one set (Subjects), in any case, at the top or in
-  // a folder (School/Subjects: the one nearest the top). None: '' (the vault's own folders).
-  subjectsRoot(entries = this.vaultEntries()) {
-    const want = String(this.settings['subjects-folder'] || 'Subjects').replace(/^\/+|\/+$/g, '');
-    const folders = entries.filter((e) => e.folder).map((e) => e.path);
-    if (!want) return '';
-    const exact = folders.find((p) => p === want) || folders.find((p) => p.toLowerCase() === want.toLowerCase());
-    if (exact) return exact;
-    const name = want.replace(/^.*\//, '').toLowerCase();
-    const near = folders.filter((p) => p.replace(/^.*\//, '').toLowerCase() === name).sort((a, b) => a.split('/').length - b.split('/').length)[0];
-    return near || '';
-  }
-  // every file and folder of the vault: [{ path, folder }]
-  vaultEntries() {
-    const v = this.app.vault;
-    if (v.getAllLoadedFiles) return v.getAllLoadedFiles().filter((f) => f.path && f.path !== '/').map((f) => ({ path: f.path, folder: !!f.children }));
-    const out = [], seen = new Set();
-    for (const f of v.getMarkdownFiles()) {
-      out.push({ path: f.path, folder: false });
-      const parts = f.path.split('/');
-      for (let i = 1; i < parts.length; i++) { const p = parts.slice(0, i).join('/'); if (!seen.has(p)) { seen.add(p); out.push({ path: p, folder: true }); } }
-    }
-    return out;
+    draw(mk(box), tree);
+    box.scrollTop = scroll;
   }
   // The example note an earlier version's study vault made (Subjects/Example): taken away, to the
   // trash, if it is still as it was made (a note you changed is yours, and stays).
@@ -4715,24 +4544,17 @@ module.exports = class LinedPaperPages extends Plugin {
     for (const [what, why] of STUDY_VAULT.folders) { const li = mk(ul, 'li'); mk(li, 'b', '', what + '/'); li.appendChild(document.createTextNode(' ' + why)); }
     for (const [what, why] of [['Home', 'your start page: the way to take a lesson\'s notes, revise, and the hotkeys'], ['Templates/Cornell note', 'a new Cornell note (Templates → Insert template)']]) { const li = mk(ul, 'li'); mk(li, 'b', '', what); li.appendChild(document.createTextNode(' ' + why)); }
     // (the subjects to start with: a folder each in Subjects)
-    mk(root, 'p', 'lp-setup-subjects-head', 'Your subjects (a folder each in Subjects; more any time with New subject):');
-    const picks = mk(root, 'div', 'lp-sj-choices lp-setup-subjects');
-    const chosen = new Set(SUBJECT_CHOICES.slice(0, 4));
-    for (const c of SUBJECT_CHOICES) {
-      const b = mk(picks, 'button', 'lp-sj-choice', c); b.type = 'button';
-      const show = () => { b.classList.toggle('is-on', chosen.has(c)); b.setAttribute('aria-pressed', String(chosen.has(c))); };
-      show();
-      b.addEventListener('click', () => { if (chosen.has(c)) chosen.delete(c); else chosen.add(c); show(); });
-    }
+    mk(root, 'p', '', 'Your subjects, a folder each in Subjects (more any time: Paper: subjects → New subject):');
+    const subj = mk(root, 'input', 'lp-setup-subjects'); subj.type = 'text'; subj.value = FIRST_SUBJECTS; subj.style.width = '100%';
     const optL = mk(root, 'label', 'lp-setup-opt');
     const opt = mk(optL, 'input'); opt.type = 'checkbox'; opt.checked = true;
     optL.appendChild(document.createTextNode(' Also set Obsidian\'s Templates folder (Templates) and where pasted pictures go (Attachments)'));
     const foot = mk(root, 'div', 'lp-setup-foot');
     const go = mk(foot, 'button', 'mod-cta', 'Set up');
-    go.addEventListener('click', async () => { go.disabled = true; const made = await this.makeStudyVault(opt.checked, SUBJECT_CHOICES.filter((c) => chosen.has(c))); m.close(); new Notice(`Lined Paper Pages: study vault ready (${made} made). Home is open.`); });
+    go.addEventListener('click', async () => { go.disabled = true; const made = await this.makeStudyVault(opt.checked, subj.value.split(',').map((x) => x.trim()).filter(Boolean)); m.close(); new Notice(`Lined Paper Pages: study vault ready (${made} made). Home is open.`); });
     m.open();
   }
-  async makeStudyVault(settings = true, subjects = SUBJECT_CHOICES.slice(0, 4)) {
+  async makeStudyVault(settings = true, subjects = FIRST_SUBJECTS.split(', ')) {
     const app = this.app, v = app.vault;
     let made = 0;
     for (const [f] of STUDY_VAULT.folders) if (!v.getAbstractFileByPath(f)) { await v.createFolder(f).catch(() => {}); made++; }
@@ -6487,7 +6309,7 @@ module.exports.cueCardsNote = cueCardsNote;
 module.exports.formatCard = formatCard;
 module.exports.linkedPages = linkedPages;
 module.exports.hardBreaks = hardBreaks;
-Object.assign(module.exports, { folderTree, subjectTree, whenText, subjectColour, subjectLook, canvasPages, mergeCanvas, EXAMPLE_NOTE, SUBJECT_CHOICES, TEXT_SIZES, tintMarks, COMMAND_ICONS, commandIcon, STUDY_VAULT, hotkeyText, HOTKEY_FAMILIES, SYMBOLS, MATH_TEMPLATES, scriptText, chemFormula, inMath, diagramPageText, mermaidBlocks, cardId, nextReview, cardDue, gapQuote, draftQuestion, outline, diagramFrom, aiPrompt, aiAnswer, cueGroups, topicIndex, plainText, BOX_DAYS });
+Object.assign(module.exports, { folderTree, subjectsCanvas, EXAMPLE_NOTE, TEXT_SIZES, tintMarks, COMMAND_ICONS, commandIcon, STUDY_VAULT, hotkeyText, HOTKEY_FAMILIES, SYMBOLS, MATH_TEMPLATES, scriptText, chemFormula, inMath, diagramPageText, mermaidBlocks, cardId, nextReview, cardDue, gapQuote, draftQuestion, outline, diagramFrom, aiPrompt, aiAnswer, cueGroups, topicIndex, plainText, BOX_DAYS });
 module.exports.fetchPluginVersion = fetchPluginVersion;
 module.exports.fitOffscreen = fitOffscreen;
 module.exports.cardNewLine = cardNewLine;
