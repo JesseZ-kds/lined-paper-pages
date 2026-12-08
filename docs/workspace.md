@@ -39,8 +39,9 @@ Attachments/              pictures you paste
   subject its own coloured section). A section for each subject, its topics and notes inside, and
   anything else you keep there (canvases, PDFs, pictures). It works like the file list: click a note
   to open it (Ctrl: a new tab), drag it into a pane, Ctrl-hover to preview it, right-click for
-  Obsidian's own menu, and on a folder **New note** (a Cornell note from your template) and **New
-  folder**.
+  Obsidian's own menu, and on a folder **New note** (a Cornell note from your template), **New
+  folder** and **Arrow colour** (its > in one of the theme's colours, or any colour; *The theme's
+  colour* puts it back).
 - **Canvas** (the button at the top): `Subjects.canvas`, a page for each subject with a card of
   links for each topic. It is made again from the folders each time you open it from here; cards and
   arrows you add are kept.

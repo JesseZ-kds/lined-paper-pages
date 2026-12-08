@@ -182,3 +182,45 @@ test('the subjects folder found however it is written or wherever it is; none: t
     await context.close();
   }
 });
+
+test('a folder\'s arrow in the colour chosen for it: one of the theme\'s, any colour, or the theme\'s again; kept when the folder is renamed', async () => {
+  const { page, context } = await open();
+  try {
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin;
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const redraw = () => plugin.drawSubjects(host, {});
+      const arrow = (p) => { const a = host.querySelector(`.nav-folder-title[data-path="${p}"] .nav-folder-collapse-indicator`); return [a.classList.contains('lp-arrow'), a.style.getPropertyValue('--lp-arrow')]; };
+      redraw();
+      const out = { before: arrow('Subjects/RS') };
+      plugin.askArrowColour({ path: 'Subjects/RS', name: 'RS' }, redraw);
+      const modal = document.querySelector('.modal');
+      out.swatches = [...modal.querySelectorAll('.lp-arrow-swatch')].map((b) => b.title);
+      modal.querySelector('.lp-arrow-swatch[title="green"]').click();
+      out.green = arrow('Subjects/RS');
+      out.computed = getComputedStyle(host.querySelector('.nav-folder-title[data-path="Subjects/RS"] .nav-folder-collapse-indicator')).color;
+      out.other = arrow('Subjects/English');
+      plugin.askArrowColour({ path: 'Subjects/RS/End of Life', name: 'End of Life' }, redraw);
+      const pick = document.querySelector('.modal input[type="color"]');
+      pick.value = '#ff8800'; pick.dispatchEvent(new Event('change'));
+      out.custom = arrow('Subjects/RS/End of Life');
+      plugin.renameArrowColours({ path: 'Subjects/Religion' }, 'Subjects/RS');
+      out.renamed = { ...plugin.settings._arrowColours };
+      plugin.askArrowColour({ path: 'Subjects/Religion', name: 'Religion' }, redraw);
+      [...document.querySelectorAll('.modal button')].find((b) => b.textContent === 'The theme\'s colour').click();
+      out.reset = { ...plugin.settings._arrowColours };
+      return out;
+    });
+    assert.deepEqual(r.before, [false, ''], 'the theme\'s colour until one is chosen');
+    assert.deepEqual(r.swatches, ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'pink'], 'the theme\'s colours');
+    assert.deepEqual(r.green, [true, 'var(--color-green)']);
+    assert.notEqual(r.computed, '', 'drawn in it');
+    assert.deepEqual(r.other, [false, ''], 'only that folder');
+    assert.deepEqual(r.custom, [true, '#ff8800'], 'any colour');
+    assert.deepEqual(r.renamed, { 'Subjects/Religion': 'var(--color-green)', 'Subjects/Religion/End of Life': '#ff8800' }, 'moved with the folder (and the folders in it)');
+    assert.deepEqual(r.reset, { 'Subjects/Religion/End of Life': '#ff8800' }, 'the theme\'s colour again');
+  } finally {
+    await context.close();
+  }
+});

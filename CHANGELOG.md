@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.42.0] - 2026-12-08
+
+### Added
+- **A colour for each folder's arrow (>) in Subjects**: right-click a folder → **Arrow colour**, then
+  one of the theme's colours (red, orange, yellow, green, cyan, blue, purple, pink: AnuPpuccin's own),
+  any colour, or **The theme's colour** to put it back. It wins over the theme's (AnuPpuccin's
+  rainbow folders too), and stays with the folder when it is renamed or moved.
+
 ## [1.41.2] - 2026-12-08
 
 ### Changed

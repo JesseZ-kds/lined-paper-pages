@@ -2740,6 +2740,9 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.42.0': [
+    ['Subjects', 'each folder\'s arrow (>) in a colour of your choice: right-click it, Arrow colour.'],
+  ],
   '1.41.2': [
     ['Subjects', 'works like the file list: drag a note into a pane, Ctrl-hover to preview it; one canvas, a page for each subject.'],
   ],
@@ -3295,6 +3298,8 @@ const CueCardsView = class extends (ItemView || class {}) {
 // a subject for each topic. With no such folder, the vault's own folders, but the study vault's others.
 const NOT_SUBJECTS = ['Definitions', 'Quotes', 'Diagrams', 'Cue cards', 'Templates', 'Attachments'];
 const FIRST_SUBJECTS = 'English, History, Science, Maths';
+// the colours a folder's arrow (>) can have: the theme's own (AnuPpuccin's, or any theme's)
+const ARROW_COLOURS = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'pink'];
 // Everything under `root` ('' : the vault's top folders): { children: [{ name, path, folder, depth,
 // children } | { name, path, ext }] }, folders first, then by name, as Obsidian's file list sorts them.
 function folderTree(entries, root) {
@@ -3468,7 +3473,7 @@ module.exports = class LinedPaperPages extends Plugin {
       const touched = (f) => { const fm = f && this.app.metadataCache.getFileCache && (this.app.metadataCache.getFileCache(f) || {}).frontmatter; if (!f || (fm && (fm.format === 'def' || fm.format === 'quote')) || this._formatPaths && this._formatPaths.has(f.path)) this.scheduleFormatDeck(f); };
       this.registerEvent(this.app.metadataCache.on('changed', (f) => { this.schedulePageDates(f); if (this._cardCache && (!f || !this.cardSource || f.path !== this.cardSource.path)) this._cardCache.clear(); touched(f); this.scheduleIndexes(f); }));
       this.registerEvent(this.app.vault.on('delete', (f) => touched(f)));
-      this.registerEvent(this.app.vault.on('rename', (f) => touched(f)));
+      this.registerEvent(this.app.vault.on('rename', (f, old) => { touched(f); this.renameArrowColours(f, old); }));
       this.registerEvent(this.app.workspace.on('layout-change', () => { window.clearTimeout(this._sweepT); this._sweepT = window.setTimeout(() => this.sweepPrintOnly().catch(() => {}), 1500); }));
       if (this.app.workspace.onLayoutReady) this.app.workspace.onLayoutReady(() => { this.sweepPrintOnly().catch(() => {}); this.removeExample().catch(() => {}); this.scheduleFormatDeck(null); window.setTimeout(() => this.loadNotice(), 2500); });
     }
@@ -4358,6 +4363,40 @@ module.exports = class LinedPaperPages extends Plugin {
     await app.workspace.getLeaf(false).openFile(f);
     return f;
   }
+  // A folder's arrow (>) colour: one of the theme's colours, any colour, or the theme's own again.
+  // Kept by the folder's path (and moved with it when it is renamed).
+  askArrowColour(node, then) {
+    if (!Modal) return;
+    const m = new Modal(this.app);
+    m.titleEl.setText('Arrow colour: ' + node.name);
+    const all = this.settings._arrowColours || (this.settings._arrowColours = {});
+    const set = (col) => { if (col) all[node.path] = col; else delete all[node.path]; this.saveData(this.settings).catch(() => {}); m.close(); then(); };
+    const row = m.contentEl.appendChild(document.createElement('div'));
+    row.className = 'lp-arrow-colours';
+    for (const c of ARROW_COLOURS) {
+      const b = row.appendChild(document.createElement('button'));
+      b.className = 'lp-arrow-swatch'; b.type = 'button';
+      b.style.setProperty('--lp-arrow', `var(--color-${c})`);
+      b.setAttribute('aria-label', c); b.title = c;
+      if (all[node.path] === `var(--color-${c})`) b.classList.add('is-chosen');
+      b.addEventListener('click', () => set(`var(--color-${c})`));
+    }
+    const pick = row.appendChild(document.createElement('input'));
+    pick.type = 'color'; pick.title = 'Any colour';
+    if (/^#[0-9a-f]{6}$/i.test(all[node.path] || '')) pick.value = all[node.path];
+    pick.addEventListener('change', () => set(pick.value));
+    const reset = m.contentEl.appendChild(document.createElement('button'));
+    reset.type = 'button'; reset.textContent = 'The theme\'s colour';
+    reset.addEventListener('click', () => set(null));
+    m.open();
+  }
+  renameArrowColours(file, oldPath) {
+    const all = this.settings._arrowColours;
+    if (!all || !oldPath) return;
+    let moved = false;
+    for (const p of Object.keys(all)) if (p === oldPath || p.startsWith(oldPath + '/')) { all[file.path + p.slice(oldPath.length)] = all[p]; delete all[p]; moved = true; }
+    if (moved) this.saveData(this.settings).catch(() => {});
+  }
   // a box asking for a new folder's name, made in `parent`
   askFolder(title, parent, then) {
     if (!Modal) return;
@@ -4427,6 +4466,7 @@ module.exports = class LinedPaperPages extends Plugin {
       if (node.folder) {
         m.addItem((i) => i.setTitle('New note').setIcon('file-plus').onClick(() => this.newNoteIn(node.path)));
         m.addItem((i) => i.setTitle('New folder').setIcon('folder-plus').onClick(() => this.askFolder('New folder in ' + node.name, node.path, redraw)));
+        m.addItem((i) => i.setTitle('Arrow colour').setIcon('palette').onClick(() => this.askArrowColour(node, redraw)));
         m.addSeparator();
       }
       app.workspace.trigger('file-menu', m, f, 'file-explorer');
@@ -4440,7 +4480,12 @@ module.exports = class LinedPaperPages extends Plugin {
         const self = mk(item, 'tree-item-self is-clickable ' + (c.folder ? 'nav-folder-title mod-collapsible' : 'nav-file-title tappable' + (active && active.path === c.path ? ' is-active' : '')));
         self.dataset.path = c.path;
         self.draggable = true;
-        if (c.folder) icon(mk(self, 'tree-item-icon collapse-icon nav-folder-collapse-indicator' + (shut ? ' is-collapsed' : '')), 'right-triangle');
+        if (c.folder) {
+          const arrow = icon(mk(self, 'tree-item-icon collapse-icon nav-folder-collapse-indicator' + (shut ? ' is-collapsed' : '')), 'right-triangle');
+          // (the colour chosen for this folder's arrow: Arrow colour on its menu)
+          const col = (this.settings._arrowColours || {})[c.path];
+          if (col) { arrow.classList.add('lp-arrow'); arrow.style.setProperty('--lp-arrow', col); }
+        }
         mk(self, 'tree-item-inner ' + (c.folder ? 'nav-folder-title-content' : 'nav-file-title-content'), c.name);
         if (c.ext && c.ext !== 'md') mk(self, 'nav-file-tag', c.ext);
         self.addEventListener('contextmenu', (e) => menu(e, c));

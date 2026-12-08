@@ -952,6 +952,18 @@ body:not(.lp-tb-at-br, .lp-tb-at-bl) .lp-toolbar { bottom: auto !important; }
    Obsidian's own file-list markup: the theme draws it as it draws the files (AnuPpuccin's rainbow
    folders too). Only the pane is set here, as Obsidian sets the file list's. */
 .lp-subjects { display: flex; flex-direction: column; padding: 0 !important; overflow: hidden; }
+/* a folder's arrow in the colour chosen for it (Arrow colour on the folder's menu), over the theme's */
+.lp-subjects .nav-folder-collapse-indicator.lp-arrow,
+.lp-subjects .nav-folder-collapse-indicator.lp-arrow svg {
+  color: var(--lp-arrow) !important;
+  --icon-color: var(--lp-arrow) !important;
+  --nav-collapse-icon-color: var(--lp-arrow) !important;
+  --nav-collapse-icon-color-collapsed: var(--lp-arrow) !important;
+  opacity: 1 !important;
+}
+.lp-arrow-colours { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.lp-arrow-swatch { width: 28px; height: 28px; padding: 0 !important; border-radius: 50% !important; background: var(--lp-arrow) !important; box-shadow: none !important; border: 2px solid transparent !important; cursor: pointer; }
+.lp-arrow-swatch.is-chosen { border-color: var(--text-normal) !important; }
 
 /* ==== snippets/lined-paper.css ================================================================ */
 
