@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.43.0] - 2026-12-09
+
+### Added
+- **The subjects canvas is the master of the subjects' colours.** Change a subject's page colour on
+  `Subjects.canvas` (select the page, then the palette button) and that subject's arrow (>) in
+  Subjects takes the same colour straight away; take the colour off and the arrow is the theme's
+  again. Choose an Arrow colour in Subjects and the subject's page on the canvas changes to match
+  (the canvas's own colours are the theme's: red, orange, yellow, green, cyan, purple; blue and pink
+  are written as their colour in your theme). Only the pages you change are taken; the others keep
+  their arrows as they are.
+
 ## [1.42.0] - 2026-12-08
 
 ### Added

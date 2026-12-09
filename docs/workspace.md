@@ -44,7 +44,9 @@ Attachments/              pictures you paste
   colour* puts it back).
 - **Canvas** (the button at the top): `Subjects.canvas`, a page for each subject with a card of
   links for each topic. It is made again from the folders each time you open it from here; cards and
-  arrows you add are kept.
+  arrows you add are kept. It is the master of the subjects' colours: change a page's colour on the
+  canvas (select it, the palette button) and that subject's arrow in Subjects takes it; choose an
+  Arrow colour in Subjects and the page takes it.
 
 (The folder of subjects: *Settings → Definitions, quotes and diagrams → Folder of your subjects*. It
 is found however it is written, also inside another folder; with none, your vault's own folders are

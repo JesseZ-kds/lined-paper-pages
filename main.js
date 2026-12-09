@@ -2740,6 +2740,9 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.43.0': [
+    ['Subjects canvas', 'the master of the colours: a subject\'s page coloured on the canvas colours its arrow in Subjects, and the other way round.'],
+  ],
   '1.42.0': [
     ['Subjects', 'each folder\'s arrow (>) in a colour of your choice: right-click it, Arrow colour.'],
   ],
@@ -3300,6 +3303,20 @@ const NOT_SUBJECTS = ['Definitions', 'Quotes', 'Diagrams', 'Cue cards', 'Templat
 const FIRST_SUBJECTS = 'English, History, Science, Maths';
 // the colours a folder's arrow (>) can have: the theme's own (AnuPpuccin's, or any theme's)
 const ARROW_COLOURS = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'pink'];
+// A canvas colour ("1" … "6": the theme's red, orange, yellow, green, cyan, purple; or "#rrggbb") as
+// an arrow colour, and back. (The theme's blue and pink have no canvas preset: their colour now.)
+const CANVAS_PRESETS = ['red', 'orange', 'yellow', 'green', 'cyan', 'purple'];
+const arrowOfCanvas = (c) => (CANVAS_PRESETS[+c - 1] ? `var(--color-${CANVAS_PRESETS[+c - 1]})` : /^#[0-9a-f]{6}$/i.test(c || '') ? c : '');
+function canvasOfArrow(a) {
+  const m = /^var\(--color-(\w+)\)$/.exec(a || '');
+  if (!m) return /^#[0-9a-f]{6}$/i.test(a || '') ? a : '';
+  if (CANVAS_PRESETS.includes(m[1])) return String(CANVAS_PRESETS.indexOf(m[1]) + 1);
+  try {
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--color-' + m[1]).trim() || '#000';
+    return /^#[0-9a-f]{6}$/i.test(ctx.fillStyle) ? ctx.fillStyle : '';
+  } catch (e) { return ''; }
+}
 // Everything under `root` ('' : the vault's top folders): { children: [{ name, path, folder, depth,
 // children } | { name, path, ext }] }, folders first, then by name, as Obsidian's file list sorts them.
 function folderTree(entries, root) {
@@ -3328,7 +3345,8 @@ function folderTree(entries, root) {
 }
 // The canvas of the subjects: a page (a group) for each subject, side by side, with a card of links for
 // each of its topics. Your own cards and arrows (anything not lp-…) are kept when it is made again.
-function subjectsCanvas(tree, old) {
+// colourOf(subject): its page's colour (its arrow's), or none for the next of the theme's colours
+function subjectsCanvas(tree, old, colourOf = () => '') {
   const W = 640, GAP = 120, files = (n) => (n.folder ? n.children.flatMap(files) : [n]);
   const link = (f) => `- [[${f.ext === 'md' ? f.path.slice(0, -3) : f.path}|${f.name.replace(/[|\]]/g, '')}]]`;
   const nodes = [];
@@ -3344,7 +3362,7 @@ function subjectsCanvas(tree, old) {
       y += height + 24;
       return card;
     });
-    nodes.push({ id, type: 'group', x, y: 0, width: W, height: Math.max(900, y + 16), label: s.name, color: String((i % 6) + 1) },
+    nodes.push({ id, type: 'group', x, y: 0, width: W, height: Math.max(900, y + 16), label: s.name, color: colourOf(s) || String((i % 6) + 1) },
       { id: id + '-title', type: 'text', x: x + 40, y: 40, width: W - 80, height: 86, text: `# ${s.name}` }, ...cards);
   });
   let data = {};
@@ -3474,6 +3492,7 @@ module.exports = class LinedPaperPages extends Plugin {
       this.registerEvent(this.app.metadataCache.on('changed', (f) => { this.schedulePageDates(f); if (this._cardCache && (!f || !this.cardSource || f.path !== this.cardSource.path)) this._cardCache.clear(); touched(f); this.scheduleIndexes(f); }));
       this.registerEvent(this.app.vault.on('delete', (f) => touched(f)));
       this.registerEvent(this.app.vault.on('rename', (f, old) => { touched(f); this.renameArrowColours(f, old); }));
+      this.registerEvent(this.app.vault.on('modify', (f) => { if (f && /\.canvas$/.test(f.path)) this.canvasColoursChanged(f).catch(() => {}); }));
       this.registerEvent(this.app.workspace.on('layout-change', () => { window.clearTimeout(this._sweepT); this._sweepT = window.setTimeout(() => this.sweepPrintOnly().catch(() => {}), 1500); }));
       if (this.app.workspace.onLayoutReady) this.app.workspace.onLayoutReady(() => { this.sweepPrintOnly().catch(() => {}); this.removeExample().catch(() => {}); this.scheduleFormatDeck(null); window.setTimeout(() => this.loadNotice(), 2500); });
     }
@@ -4338,17 +4357,53 @@ module.exports = class LinedPaperPages extends Plugin {
     return folders.find((p) => p.toLowerCase() === want) || folders.find((p) => p.replace(/^.*\//, '').toLowerCase() === name) || '';
   }
   // the subjects canvas (Subjects/Subjects.canvas), made again from the folders, then opened
-  async openSubjectsCanvas() {
+  // The canvas is the master of the subjects' colours: a page's colour changed there is its folder's
+  // arrow colour (and Arrow colour changes the page). What it last wrote is kept, to see a change.
+  subjectsCanvasPath(entries = this.vaultEntries()) {
+    const root = this.subjectsRoot(entries);
+    return (root ? root + '/' : '') + 'Subjects.canvas';
+  }
+  async openSubjectsCanvas(open = true) {
     const app = this.app, v = app.vault;
-    const entries = this.vaultEntries(), root = this.subjectsRoot(entries);
-    const path = (root ? root + '/' : '') + 'Subjects.canvas';
+    const entries = this.vaultEntries(), root = this.subjectsRoot(entries), path = this.subjectsCanvasPath(entries);
     let file = v.getAbstractFileByPath(path);
+    if (!file && !open) return null;
     const old = file ? await v.read(file) : '';
-    const text = subjectsCanvas(folderTree(entries, root), old);
+    const arrows = this.settings._arrowColours || {};
+    const tree = folderTree(entries, root);
+    const text = subjectsCanvas(tree, old, (s) => canvasOfArrow(arrows[s.path]));
+    // (each page's colour as written, by its subject)
+    const written = this.settings._canvasColours = {};
+    try { for (const n of JSON.parse(text).nodes) if (n.type === 'group' && /^lp-page-\d+$/.test(n.id)) { const s = tree.children.find((x) => x.folder && x.name === n.label); if (s) written[s.path] = n.color || ''; } } catch (e) { /* */ }
+    this.saveData(this.settings).catch(() => {});
     if (!file) file = await v.create(path, text);
     else if (text !== old) await v.modify(file, text);
-    await app.workspace.getLeaf(false).openFile(file);
+    if (open) await app.workspace.getLeaf(false).openFile(file);
     return file;
+  }
+  // the canvas changed (by you, on it): each page whose colour is not what was written gives its
+  // colour to its subject's arrow
+  async canvasColoursChanged(file) {
+    const entries = this.vaultEntries();
+    if (!file || file.path !== this.subjectsCanvasPath(entries) || !this.settings._canvasColours) return false;
+    let data;
+    try { data = JSON.parse(await this.app.vault.read(file)); } catch (e) { return false; }
+    const tree = folderTree(entries, this.subjectsRoot(entries));
+    const written = this.settings._canvasColours, arrows = this.settings._arrowColours || (this.settings._arrowColours = {});
+    let changed = false;
+    for (const n of data.nodes || []) {
+      if (n.type !== 'group' || !/^lp-page-\d+$/.test(n.id)) continue;
+      const s = tree.children.find((x) => x.folder && x.name === n.label);
+      if (!s || (n.color || '') === (written[s.path] || '')) continue;
+      written[s.path] = n.color || '';
+      const a = arrowOfCanvas(n.color);
+      if (a) arrows[s.path] = a; else delete arrows[s.path];
+      changed = true;
+    }
+    if (!changed) return false;
+    await this.saveData(this.settings);
+    for (const leaf of this.app.workspace.getLeavesOfType('lp-subjects')) if (leaf.view && leaf.view.draw) leaf.view.draw();
+    return true;
   }
   // a new Cornell note in a folder (your template, today's date), opened to write in
   async newNoteIn(folder) {
@@ -4370,7 +4425,12 @@ module.exports = class LinedPaperPages extends Plugin {
     const m = new Modal(this.app);
     m.titleEl.setText('Arrow colour: ' + node.name);
     const all = this.settings._arrowColours || (this.settings._arrowColours = {});
-    const set = (col) => { if (col) all[node.path] = col; else delete all[node.path]; this.saveData(this.settings).catch(() => {}); m.close(); then(); };
+    const set = (col) => {
+      if (col) all[node.path] = col; else delete all[node.path];
+      this.saveData(this.settings).catch(() => {});
+      m.close(); then();
+      this.openSubjectsCanvas(false).catch(() => {});   // (its page on the canvas too, if there is one)
+    };
     const row = m.contentEl.appendChild(document.createElement('div'));
     row.className = 'lp-arrow-colours';
     for (const c of ARROW_COLOURS) {
@@ -4391,10 +4451,13 @@ module.exports = class LinedPaperPages extends Plugin {
     m.open();
   }
   renameArrowColours(file, oldPath) {
-    const all = this.settings._arrowColours;
-    if (!all || !oldPath) return;
+    if (!oldPath) return;
     let moved = false;
-    for (const p of Object.keys(all)) if (p === oldPath || p.startsWith(oldPath + '/')) { all[file.path + p.slice(oldPath.length)] = all[p]; delete all[p]; moved = true; }
+    // (the arrow colours, and the canvas's own colours as written, by the folder's path)
+    for (const all of [this.settings._arrowColours, this.settings._canvasColours]) {
+      if (!all) continue;
+      for (const p of Object.keys(all)) if (p === oldPath || p.startsWith(oldPath + '/')) { all[file.path + p.slice(oldPath.length)] = all[p]; delete all[p]; moved = true; }
+    }
     if (moved) this.saveData(this.settings).catch(() => {});
   }
   // a box asking for a new folder's name, made in `parent`
@@ -6354,7 +6417,7 @@ module.exports.cueCardsNote = cueCardsNote;
 module.exports.formatCard = formatCard;
 module.exports.linkedPages = linkedPages;
 module.exports.hardBreaks = hardBreaks;
-Object.assign(module.exports, { folderTree, subjectsCanvas, EXAMPLE_NOTE, TEXT_SIZES, tintMarks, COMMAND_ICONS, commandIcon, STUDY_VAULT, hotkeyText, HOTKEY_FAMILIES, SYMBOLS, MATH_TEMPLATES, scriptText, chemFormula, inMath, diagramPageText, mermaidBlocks, cardId, nextReview, cardDue, gapQuote, draftQuestion, outline, diagramFrom, aiPrompt, aiAnswer, cueGroups, topicIndex, plainText, BOX_DAYS });
+Object.assign(module.exports, { folderTree, subjectsCanvas, arrowOfCanvas, canvasOfArrow, EXAMPLE_NOTE, TEXT_SIZES, tintMarks, COMMAND_ICONS, commandIcon, STUDY_VAULT, hotkeyText, HOTKEY_FAMILIES, SYMBOLS, MATH_TEMPLATES, scriptText, chemFormula, inMath, diagramPageText, mermaidBlocks, cardId, nextReview, cardDue, gapQuote, draftQuestion, outline, diagramFrom, aiPrompt, aiAnswer, cueGroups, topicIndex, plainText, BOX_DAYS });
 module.exports.fetchPluginVersion = fetchPluginVersion;
 module.exports.fitOffscreen = fitOffscreen;
 module.exports.cardNewLine = cardNewLine;

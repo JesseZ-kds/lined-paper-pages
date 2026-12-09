@@ -224,3 +224,52 @@ test('a folder\'s arrow in the colour chosen for it: one of the theme\'s, any co
     await context.close();
   }
 });
+
+test('the subjects canvas is the master of the colours: a page\'s colour changed there is its folder\'s arrow colour, and Arrow colour changes the page', async () => {
+  const { page, context } = await open();
+  try {
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin, { vault } = window.made;
+      const P = plugin.constructor;
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      plugin.app.workspace.getLeavesOfType = (t) => (t === 'lp-subjects' ? [{ view: { draw: () => plugin.drawSubjects(host, {}) } }] : []);
+      const arrow = (p) => { const a = host.querySelector(`.nav-folder-title[data-path="${p}"] .nav-folder-collapse-indicator`); return a.style.getPropertyValue('--lp-arrow'); };
+      const groups = () => Object.fromEntries(JSON.parse(vault.files['Subjects/Subjects.canvas'].text).nodes.filter((n) => n.type === 'group').map((n) => [n.label, n.color]));
+      plugin.drawSubjects(host, {});
+      const out = {};
+      await plugin.openSubjectsCanvas();
+      out.first = groups();
+      out.untouched = await plugin.canvasColoursChanged(vault.files['Subjects/Subjects.canvas']);
+      // on the canvas: English's page to green (preset 4), History's to a colour of its own
+      const edit = (f) => { const d = JSON.parse(vault.files['Subjects/Subjects.canvas'].text); d.nodes.forEach(f); vault.files['Subjects/Subjects.canvas'].text = JSON.stringify(d); };
+      edit((n) => { if (n.label === 'English') n.color = '4'; if (n.label === 'History') n.color = '#123456'; });
+      out.changed = await plugin.canvasColoursChanged(vault.files['Subjects/Subjects.canvas']);
+      out.arrows = { English: arrow('Subjects/English'), History: arrow('Subjects/History'), RS: arrow('Subjects/RS') };
+      // a page's colour taken off: its arrow the theme's again
+      edit((n) => { if (n.label === 'History') delete n.color; });
+      await plugin.canvasColoursChanged(vault.files['Subjects/Subjects.canvas']);
+      out.cleared = arrow('Subjects/History');
+      // Arrow colour on RS: its page follows
+      plugin.askArrowColour({ path: 'Subjects/RS', name: 'RS' }, () => plugin.drawSubjects(host, {}));
+      document.querySelector('.modal .lp-arrow-swatch[title="purple"]').click();
+      await new Promise((ok) => setTimeout(ok, 50));
+      out.after = groups();
+      // (another canvas: not the subjects' one)
+      out.other = await plugin.canvasColoursChanged({ path: 'Subjects/RS/RS.canvas' });
+      out.convert = [P.arrowOfCanvas('1'), P.arrowOfCanvas('6'), P.arrowOfCanvas('#abcdef'), P.arrowOfCanvas(undefined), P.canvasOfArrow('var(--color-cyan)'), P.canvasOfArrow('#00ff00')];
+      return out;
+    });
+    assert.deepEqual(r.first, { 'Chemistry Higher Tier': '1', English: '2', History: '3', RS: '4' }, 'first: the theme\'s colours in turn');
+    assert.equal(r.untouched, false, 'nothing changed on the canvas: no colour changed');
+    assert.equal(r.changed, true);
+    assert.deepEqual(r.arrows, { English: 'var(--color-green)', History: '#123456', RS: '' }, 'the pages changed give their colour to their arrows, only theirs');
+    assert.equal(r.cleared, '', 'a colour taken off: the theme\'s again');
+    assert.equal(r.after.RS, '6', 'Arrow colour purple: RS\'s page purple');
+    assert.equal(r.after.English, '4', 'the others as they were');
+    assert.equal(r.other, false);
+    assert.deepEqual(r.convert, ['var(--color-red)', 'var(--color-purple)', '#abcdef', '', '5', '#00ff00']);
+  } finally {
+    await context.close();
+  }
+});
