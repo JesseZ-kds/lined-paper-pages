@@ -48,6 +48,15 @@ Attachments/              pictures you paste
   canvas (select it, the palette button) and that subject's arrow in Subjects takes it; choose an
   Arrow colour in Subjects and the page takes it.
 
+- **Contents pages**: each subject has one in its folder (`Subjects/English/English`): its topics,
+  each with its notes in date order (the date in a note's properties or name), how many questions
+  each has, the files kept there (PDFs, canvases …), and the notes not in a topic yet. The master,
+  `Subjects/Subjects`, has a row for each subject (topics, notes, questions, when last written), each
+  subject's topics, and the notes written last. All of them, and the canvas, are made again by
+  themselves a moment after anything in the subjects changes (a note written, added, moved or
+  renamed, a folder, a setting). A note of yours with the same name is never written over (the page
+  is then "English contents"). *Settings → Contents pages for subjects* turns them off.
+
 (The folder of subjects: *Settings → Definitions, quotes and diagrams → Folder of your subjects*. It
 is found however it is written, also inside another folder; with none, your vault's own folders are
 the subjects.)

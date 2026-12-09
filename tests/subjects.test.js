@@ -107,7 +107,7 @@ test('the subjects canvas: a page for each subject, a card of links for each top
     assert.deepEqual(r.open, ['Subjects/Subjects.canvas', 'Subjects/Subjects.canvas']);
     assert.deepEqual(r.pages, [['Chemistry Higher Tier', 640, true], ['English', 640, true], ['History', 640, true], ['RS', 640, true]], 'a page for each subject');
     assert.equal(r.overlap, false, 'side by side');
-    assert.deepEqual(r.rs, ['', '# RS', '## Beginning of Life\n- [[Subjects/RS/Beginning of Life/Abortion|Abortion]]\n- [[Subjects/RS/Beginning of Life/IVF|IVF]]', '## End of Life\n- [[Subjects/RS/End of Life/Euthanasia|Euthanasia]]', '## Other notes\n- [[Subjects/RS/Plan|Plan]]']);
+    assert.deepEqual(r.rs, ['', '# [[Subjects/RS/RS|RS]]', '## Beginning of Life\n- [[Subjects/RS/Beginning of Life/Abortion|Abortion]]\n- [[Subjects/RS/Beginning of Life/IVF|IVF]]', '## End of Life\n- [[Subjects/RS/End of Life/Euthanasia|Euthanasia]]', '## Other notes\n- [[Subjects/RS/Plan|Plan]]']);
     assert.deepEqual(r.kept, ['mine'], 'your own card kept');
     assert.deepEqual(r.edges, ['e1'], 'its line to a page kept (one to a card no longer there, not)');
   } finally {
@@ -269,6 +269,105 @@ test('the subjects canvas is the master of the colours: a page\'s colour changed
     assert.equal(r.after.English, '4', 'the others as they were');
     assert.equal(r.other, false);
     assert.deepEqual(r.convert, ['var(--color-red)', 'var(--color-purple)', '#abcdef', '', '5', '#00ff00']);
+  } finally {
+    await context.close();
+  }
+});
+
+test('contents pages: one in each subject (its topics, their notes in date order, questions), the master over them; a note of yours never written over; kept up to date', async () => {
+  const { page, context } = await openReading({ name: 'contents', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
+  try {
+    await page.evaluate(FAKES);
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin;
+      const cue = (q) => `>> [!cue]\n>> ${q}\n>\n>> [!notes]\n>> notes\n`;
+      const { vault } = window.makeVault(plugin, {
+        'Subjects/RS/Beginning of Life/2026-11-19 Abortion.md': cue('Why?') + '\n' + cue('When?'),
+        'Subjects/RS/Beginning of Life/2026-11-12 IVF.md': cue('What is IVF?'),
+        'Subjects/RS/Beginning of Life/Characters/Sanctity.md': '---\ndate: 2026-11-01\n---\n# x',
+        'Subjects/RS/Plan.md': '# plan',
+        'Subjects/English/English.md': 'my own English page',
+        'Subjects/English/Macbeth/Act 1.md': '# a',
+        'Home.md': '',
+      });
+      vault.files['Subjects/RS/Plan.md'].stat = { mtime: Date.now() };
+      vault.files['Subjects/English/Macbeth/Act 1.md'].stat = { mtime: Date.now() - 86400000 };
+      const entries = plugin.vaultEntries.bind(plugin);
+      plugin.vaultEntries = () => entries().concat([{ path: 'Subjects/RS/Beginning of Life/Timeline.pdf', folder: false }]);
+      const master = await plugin.writeSubjectContents();
+      const out = { master, files: Object.keys(vault.files).sort(), rs: vault.files['Subjects/RS/RS.md'].text, en: vault.files['Subjects/English/English contents.md'].text, mine: vault.files['Subjects/English/English.md'].text, top: vault.files['Subjects/Subjects.md'].text };
+      // made again: nothing changes, nothing written (and its own pages not listed in themselves)
+      let writes = 0; const mod = vault.modify; vault.modify = async (...a) => { writes++; return mod(...a); };
+      await plugin.writeSubjectContents();
+      out.again = writes;
+      // a new note: the subject's page and the master change
+      await vault.create('Subjects/RS/Beginning of Life/2026-11-26 Embryo.md', '# e');
+      await plugin.writeSubjectContents();
+      out.added = /Embryo/.test(vault.files['Subjects/RS/RS.md'].text) && /\| \[\[Subjects\/RS\/RS\\\|RS\]\] \| 1 \| 5 \|/.test(vault.files['Subjects/Subjects.md'].text);
+      // the canvas: each subject's title links its contents page; the contents pages are not among its notes
+      await plugin.openSubjectsCanvas(true);
+      const canvas = JSON.parse(vault.files['Subjects/Subjects.canvas'].text);
+      out.canvas = canvas.nodes.filter((n) => /-title$/.test(n.id)).map((n) => n.text);
+      out.canvasOwn = /RS\/RS\||English contents|Subjects\/Subjects\|/.test(canvas.nodes.filter((n) => /-box-/.test(n.id)).map((n) => n.text).join('\n'));
+      // what is kept up to date: changes in the subjects folder, not elsewhere or its own pages
+      let n = 0; const was = window.setTimeout; window.setTimeout = (f, ms) => { n++; return 0; };
+      plugin.scheduleSubjects('Home.md'); plugin.scheduleSubjects('Subjects/RS/RS.md'); out.ignored = n;
+      plugin.scheduleSubjects('Subjects/RS/Plan.md'); plugin.scheduleSubjects(); out.scheduled = n;
+      window.setTimeout = was;
+      return out;
+    });
+    assert.equal(r.master, 'Subjects/Subjects.md');
+    assert.equal(r.mine, 'my own English page', 'a note of yours with the name: never written over');
+    assert.equal(r.rs, `---
+format: contents
+---
+# RS
+
+[[Subjects/Subjects|↑ Subjects]] · 1 topic · 4 notes · 3 questions
+
+## Beginning of Life
+
+- [[Subjects/RS/Beginning of Life/Characters/Sanctity|Sanctity]] · Characters · 2026-11-01
+- [[Subjects/RS/Beginning of Life/2026-11-12 IVF|2026-11-12 IVF]] · 2026-11-12 · 1 question
+- [[Subjects/RS/Beginning of Life/2026-11-19 Abortion|2026-11-19 Abortion]] · 2026-11-19 · 2 questions
+- [[Subjects/RS/Beginning of Life/Timeline.pdf|Timeline]] · PDF
+
+## Not in a topic yet
+
+- [[Subjects/RS/Plan|Plan]]
+`);
+    assert.equal(r.en, '---\nformat: contents\n---\n# English\n\n[[Subjects/Subjects|↑ Subjects]] · 1 topic · 2 notes\n\n## Macbeth\n\n- [[Subjects/English/Macbeth/Act 1|Act 1]]\n\n## Not in a topic yet\n\n- [[Subjects/English/English|English]]\n', 'beside your own English page (listed, as yours), as "English contents"');
+    assert.equal(r.top, `---
+format: contents
+---
+# Subjects
+
+2 subjects · 6 notes
+
+| Subject | Topics | Notes | Questions | Last written |
+| --- | --- | --- | --- | --- |
+| [[Subjects/English/English contents\\|English]] | 1 | 2 | 0 | ${new Date(Date.now() - 86400000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)} |
+| [[Subjects/RS/RS\\|RS]] | 1 | 4 | 3 | ${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)} |
+
+## English
+
+- Macbeth (1)
+
+## RS
+
+- Beginning of Life (3)
+
+## Written last
+
+- [[Subjects/RS/Plan|Plan]] · RS · ${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}
+- [[Subjects/English/Macbeth/Act 1|Act 1]] · English › Macbeth · ${new Date(Date.now() - 86400000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}
+`);
+    assert.equal(r.again, 0, 'made again with nothing changed: nothing written');
+    assert.ok(r.added, 'a new note: on its subject\'s page and in the master');
+    assert.deepEqual(r.canvas, ['# [[Subjects/English/English contents|English]]', '# [[Subjects/RS/RS|RS]]'], 'the canvas titles link the contents pages');
+    assert.equal(r.canvasOwn, false, 'the contents pages are not listed as notes');
+    assert.equal(r.ignored, 0, 'not for a change outside the subjects, or to its own pages');
+    assert.equal(r.scheduled, 2, 'for a change in the subjects, or a setting');
   } finally {
     await context.close();
   }

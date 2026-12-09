@@ -161,6 +161,8 @@ const SETTINGS = [
   { key: 'revise-button', type: 'toggle', cls: 'lp-no-revise', invert: true, def: true, name: 'The "Add a revised …" button', desc: 'Under a definition\'s or quote\'s last version. (Insert: revised version, Alt + R, works either way.)' },
 
   { section: 'Definitions, quotes and diagrams', desc: 'Definitions and quotes each get a page of their own (a note), embedded where you use them: Insert: definition / quote. Embedded blocks (![[Note#^id]]) all start on their line, and the writing after them on the next.' },
+  { key: 'contents-pages', type: 'toggle', cls: 'lp-no-contents-pages', invert: true, def: true, name: 'Contents pages for subjects',
+    desc: 'A contents page in each subject (Subjects/English/English: its topics, their notes in date order, how many questions) and a master page over them (Subjects/Subjects), kept up to date as you add, move and write notes.' },
   { key: 'subjects-folder', type: 'path', def: 'Subjects', name: 'Folder of your subjects',
     desc: 'A folder for each subject in it, a folder for each topic in those. Paper: subjects (the bookshelf icon) shows everything in it, beside the files.' },
   { key: 'def-folder', type: 'path', def: 'Definitions', name: 'Folder for definitions',
@@ -2301,7 +2303,7 @@ const COMMAND_ICONS = {
   'insert-math': 'sigma', 'insert-math-block': 'square-sigma', 'insert-symbol': 'omega', 'insert-chem': 'flask-conical', 'insert-superscript': 'superscript', 'insert-subscript': 'subscript',
   'remove-colour': 'eraser', 'remove-highlight': 'eraser', 'remove-marks': 'eraser', 'remove-all-styles': 'remove-formatting', 'highlighter': 'highlighter', 'cross-out': 'strikethrough',
   'pen-circle': 'circle', 'pen-box': 'square', 'pen-underline': 'underline', 'pen-wavy': 'audio-waveform', 'pen-scribble': 'pen-tool',
-  'size-small': 'a-arrow-down', 'size-big': 'a-arrow-up', 'size-huge': 'type', 'size-normal': 'case-sensitive', 'subjects': 'library-big', 'subjects-canvas': 'layout-dashboard',
+  'size-small': 'a-arrow-down', 'size-big': 'a-arrow-up', 'size-huge': 'type', 'size-normal': 'case-sensitive', 'subjects': 'library-big', 'subjects-canvas': 'layout-dashboard', 'subjects-contents': 'list-tree',
   'review': 'eye-off', 'review-cards': 'graduation-cap', 'cue-cards': 'printer', 'show-cue-cards': 'panel-right', 'edit-cue-cards': 'pencil', 'folder-cue-cards': 'layers',
   'format-cue-cards': 'library', 'topic-index': 'list-tree', 'set-date': 'calendar', 'update': 'refresh-cw', 'whats-new': 'info', 'hotkeys': 'keyboard', 'setup-vault': 'folder-tree',
 };
@@ -2440,6 +2442,7 @@ function addPaperCommands(plugin) {
   add({ id: 'format-cue-cards', name: 'Note: cue cards for all definitions and quotes', callback: () => plugin.makeFormatCards() });
   add({ id: 'show-cue-cards', name: 'Note: show cue cards beside the note (as you write)', callback: () => plugin.showCardPanel() });
   add({ id: 'subjects', name: 'Paper: subjects (everything in the subjects folder, beside the files)', callback: () => plugin.showSubjects() });
+  add({ id: 'subjects-contents', name: 'Paper: subjects contents pages (make them again now, and open the master)', callback: async () => { const p = await plugin.writeSubjectContents(); const f = app.vault.getAbstractFileByPath(p); if (f) app.workspace.getLeaf(false).openFile(f); } });
   add({ id: 'subjects-canvas', name: 'Paper: subjects canvas (a page for each subject, quick links to its notes)', callback: () => plugin.openSubjectsCanvas() });
   add({
     id: 'edit-cue-cards', name: 'Note: edit cue cards (change, add, take out, move)',
@@ -2740,6 +2743,9 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.44.0': [
+    ['Contents pages', 'one in each subject (its topics, their notes in date order, questions) and a master, Subjects/Subjects, over them; with the canvas, kept up to date by themselves.'],
+  ],
   '1.43.0': [
     ['Subjects canvas', 'the master of the colours: a subject\'s page coloured on the canvas colours its arrow in Subjects, and the other way round.'],
   ],
@@ -3346,7 +3352,8 @@ function folderTree(entries, root) {
 // The canvas of the subjects: a page (a group) for each subject, side by side, with a card of links for
 // each of its topics. Your own cards and arrows (anything not lp-…) are kept when it is made again.
 // colourOf(subject): its page's colour (its arrow's), or none for the next of the theme's colours
-function subjectsCanvas(tree, old, colourOf = () => '') {
+// pageOf(subject): its contents page, linked from its title on the canvas
+function subjectsCanvas(tree, old, colourOf = () => '', pageOf = () => '') {
   const W = 640, GAP = 120, files = (n) => (n.folder ? n.children.flatMap(files) : [n]);
   const link = (f) => `- [[${f.ext === 'md' ? f.path.slice(0, -3) : f.path}|${f.name.replace(/[|\]]/g, '')}]]`;
   const nodes = [];
@@ -3363,7 +3370,7 @@ function subjectsCanvas(tree, old, colourOf = () => '') {
       return card;
     });
     nodes.push({ id, type: 'group', x, y: 0, width: W, height: Math.max(900, y + 16), label: s.name, color: colourOf(s) || String((i % 6) + 1) },
-      { id: id + '-title', type: 'text', x: x + 40, y: 40, width: W - 80, height: 86, text: `# ${s.name}` }, ...cards);
+      { id: id + '-title', type: 'text', x: x + 40, y: 40, width: W - 80, height: 86, text: `# ${pageOf(s) ? wikilink(pageOf(s), s.name) : s.name}` }, ...cards);
   });
   let data = {};
   try { data = old ? JSON.parse(old) : {}; } catch (e) { data = {}; }
@@ -3371,6 +3378,48 @@ function subjectsCanvas(tree, old, colourOf = () => '') {
   const ids = new Set(all.map((n) => n.id));
   return JSON.stringify({ ...data, nodes: all, edges: (data.edges || []).filter((e) => ids.has(e.fromNode) && ids.has(e.toNode)) }, null, '\t');
 }
+// ---------- contents pages: one in each subject (Subjects/English/English.md), and the master
+// (Subjects/Subjects.md) over them all. Made from the folders, kept up to date as they change. ----------
+const OWN_PAGE = 'contents';   // (their format: so they are known, and never listed in themselves)
+const wikilink = (path, name, inTable) => `[[${/\.md$/i.test(path) ? path.slice(0, -3) : path}${inTable ? '\\|' : '|'}${String(name).replace(/[|\]]/g, '')}]]`;
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+// a subject's page. s: { name, path, master (its path), canvas, topics: [{ name, notes, files }],
+// loose: { notes, files } }; a note: { path, name, date, cues, kind }; a file: { path, name, ext }
+function subjectContentsPage(s) {
+  const notes = s.topics.reduce((n, t) => n + t.notes.length, s.loose.notes.length);
+  const cues = [...s.topics.flatMap((t) => t.notes), ...s.loose.notes].reduce((n, x) => n + (x.cues || 0), 0);
+  const out = ['---', `format: ${OWN_PAGE}`, '---', `# ${s.name}`, '',
+    [wikilink(s.master, '↑ Subjects'), s.topics.length ? plural(s.topics.length, 'topic') : '', plural(notes, 'note'), cues ? plural(cues, 'question') : ''].filter(Boolean).join(' · '), ''];
+  const kind = { def: 'definition', quote: 'quote', diagram: 'diagram', cards: 'cue cards' };
+  const list = (title, l) => {
+    if (!l.notes.length && !l.files.length) return;
+    out.push(`## ${title}`, '');
+    for (const n of l.notes) out.push(`- ${wikilink(n.path, n.name)}` + [n.where ? ` · ${n.where}` : '', n.date ? ` · ${n.date}` : '', n.cues ? ` · ${plural(n.cues, 'question')}` : '', kind[n.kind] ? ` · ${kind[n.kind]}` : ''].join(''));
+    for (const f of l.files) out.push(`- ${wikilink(f.path, f.name)} · ${f.ext.toUpperCase()}`);
+    out.push('');
+  };
+  for (const t of s.topics) list(t.name, t);
+  list(s.topics.length ? 'Not in a topic yet' : 'Notes', s.loose);
+  if (!notes && !s.loose.files.length && !s.topics.some((t) => t.files.length)) out.push('*Nothing here yet: a folder in this subject for each topic, its notes in it.*', '');
+  return out.join('\n').replace(/\n+$/, '\n');
+}
+// the master page: every subject (a row each), and the notes written last
+function subjectsMasterPage(subjects, recent, canvas) {
+  const out = ['---', `format: ${OWN_PAGE}`, '---', '# Subjects', '',
+    [canvas ? wikilink(canvas, 'Subjects canvas') : '', plural(subjects.length, 'subject'), plural(subjects.reduce((n, s) => n + s.notes, 0), 'note')].filter(Boolean).join(' · '), ''];
+  if (subjects.length) {
+    out.push('| Subject | Topics | Notes | Questions | Last written |', '| --- | --- | --- | --- | --- |');
+    for (const s of subjects) out.push(`| ${wikilink(s.page, s.name, true)} | ${s.topics.length} | ${s.notes} | ${s.cues} | ${s.last || ''} |`);
+    out.push('');
+    for (const s of subjects) {
+      if (!s.topics.length) continue;
+      out.push(`## ${s.name}`, '', s.topics.map((t) => `- ${t.name} (${t.notes.length})`).join('\n'), '');
+    }
+  } else out.push('*No subjects yet: a folder in this folder for each one.*', '');
+  if (recent.length) out.push('## Written last', '', ...recent.map((n) => `- ${wikilink(n.path, n.name)} · ${n.subject}${n.topic ? ' › ' + n.topic : ''}${n.day ? ' · ' + n.day : ''}`), '');
+  return out.join('\n').replace(/\n+$/, '\n');
+}
+
 const SubjectsView = class extends (ItemView || class {}) {
   constructor(leaf, plugin) { super(leaf); this.plugin = plugin; }
   getViewType() { return 'lp-subjects'; }
@@ -3493,8 +3542,12 @@ module.exports = class LinedPaperPages extends Plugin {
       this.registerEvent(this.app.vault.on('delete', (f) => touched(f)));
       this.registerEvent(this.app.vault.on('rename', (f, old) => { touched(f); this.renameArrowColours(f, old); }));
       this.registerEvent(this.app.vault.on('modify', (f) => { if (f && /\.canvas$/.test(f.path)) this.canvasColoursChanged(f).catch(() => {}); }));
+      // (the contents pages and the canvas kept up to date with the subjects)
+      for (const ev of ['create', 'delete']) this.registerEvent(this.app.vault.on(ev, (f) => f && this.scheduleSubjects(f.path)));
+      this.registerEvent(this.app.vault.on('rename', (f, old) => { if (f) { this.scheduleSubjects(f.path); this.scheduleSubjects(old); } }));
+      this.registerEvent(this.app.metadataCache.on('changed', (f) => f && this.scheduleSubjects(f.path)));
       this.registerEvent(this.app.workspace.on('layout-change', () => { window.clearTimeout(this._sweepT); this._sweepT = window.setTimeout(() => this.sweepPrintOnly().catch(() => {}), 1500); }));
-      if (this.app.workspace.onLayoutReady) this.app.workspace.onLayoutReady(() => { this.sweepPrintOnly().catch(() => {}); this.removeExample().catch(() => {}); this.scheduleFormatDeck(null); window.setTimeout(() => this.loadNotice(), 2500); });
+      if (this.app.workspace.onLayoutReady) this.app.workspace.onLayoutReady(() => { this.sweepPrintOnly().catch(() => {}); this.removeExample().catch(() => {}); this.scheduleSubjects(); this.scheduleFormatDeck(null); window.setTimeout(() => this.loadNotice(), 2500); });
     }
     // cue cards: a ```cuecards block drawn as cards; the cards beside a note (a side panel)
     if (this.registerMarkdownCodeBlockProcessor) this.registerMarkdownCodeBlockProcessor('cuecards', (src, el, ctx) => this.renderCueBlock(src, el, ctx && ctx.sourcePath));
@@ -3643,6 +3696,9 @@ module.exports = class LinedPaperPages extends Plugin {
     }
     this.applyPaperThemes();
     try { this.syncToolbars(); } catch (e) { /* */ }
+    // (a setting changed: the subjects' pages made again too, once the vault is there)
+    if (this._settingsApplied && this.app.vault && this.app.vault.getAbstractFileByPath) this.scheduleSubjects();
+    this._settingsApplied = true;
     // (cue card pages: laid out again for the size / the way of printing, their text fitted again)
     try { layoutCards(document.body, this.settings); this.redrawCueBlocks(); document.querySelectorAll('.lp-card-face').forEach((f) => { delete f.dataset.fit; }); window.setTimeout(() => fitCards(document.body), 50); } catch (e) { /* */ }
     // (editors redraw their arrows: drawn, or as typed)
@@ -4329,6 +4385,90 @@ module.exports = class LinedPaperPages extends Plugin {
 
   // ---------- the cue cards beside a note (a side panel): the cards of the note you are in, as you write ----------
   // ---------- subjects ----------
+  // ---------- contents pages ----------
+  // is this one of the plugin's own pages (a contents page, a topic index)?
+  isOwnPage(path) {
+    const f = this.app.vault.getAbstractFileByPath(path);
+    const fm = f && ((this.app.metadataCache.getFileCache(f) || {}).frontmatter || {});
+    return !!(fm && (fm.format === OWN_PAGE || fm.format === 'index'));
+  }
+  // where a page of the plugin's goes: the name asked for, or "… contents" when a note of yours has it
+  ownPagePath(dir, name) {
+    const p = (dir ? dir + '/' : '') + name + '.md';
+    return !this.app.vault.getAbstractFileByPath(p) || this.isOwnPage(p) ? p : (dir ? dir + '/' : '') + name + ' contents.md';
+  }
+  // Every subject's contents page and the master page, written where they differ (Settings: Contents
+  // pages for subjects). The notes are listed by topic, in date order (the date in their properties
+  // or name, else when last written), with how many questions each has.
+  async writeSubjectContents() {
+    const app = this.app, v = app.vault;
+    const entries = this.vaultEntries(), root = this.subjectsRoot(entries);
+    const tree = folderTree(entries.filter((e) => e.folder || !this.isOwnPage(e.path)), root);
+    const subjects = tree.children.filter((s) => s.folder);
+    const masterPath = this.ownPagePath(root, root ? root.replace(/^.*\//, '') : 'Subjects');
+    const canvasPath = this.subjectsCanvasPath(entries);
+    const recent = [];
+    const write = async (path, text) => {
+      const f = v.getAbstractFileByPath(path);
+      if (!f) await v.create(path, text);
+      else if ((await v.read(f)) !== text) await v.modify(f, text);
+    };
+    const rows = [];
+    for (const s of subjects) {
+      const page = this.ownPagePath(s.path, s.name);
+      const note = async (n, where, topic = '') => {
+        const f = v.getAbstractFileByPath(n.path);
+        const fm = (f && (app.metadataCache.getFileCache(f) || {}).frontmatter) || {};
+        const md = f ? await v.cachedRead(f) : '';
+        const mtime = (f && f.stat && f.stat.mtime) || 0;
+        const day = (fm.date ? String(fm.date).slice(0, 10) : '') || (/^\d{4}-\d{2}-\d{2}/.exec(n.name) || [''])[0];
+        const kind = fm.format === 'def' || fm.format === 'quote' || fm.format === 'diagram' ? fm.format : fm.format === 'cuecards' || /```cuecards/.test(md) ? 'cards' : 'note';
+        const x = { path: n.path, name: n.name, date: day, cues: kind === 'note' ? cornellCards(md).length : 0, kind, where, mtime };
+        recent.push({ path: n.path, name: n.name, subject: s.name, topic, day: mtime ? dayString(new Date(mtime)) : day, mtime });
+        return x;
+      };
+      // a folder's notes and files, the folders in it with them (their place, "Characters › Lady Macbeth")
+      const gather = async (folder, where, topic) => {
+        const out = { notes: [], files: [] };
+        for (const c of folder.children) {
+          if (c.folder) { const g = await gather(c, (where ? where + ' › ' : '') + c.name, topic); out.notes.push(...g.notes); out.files.push(...g.files); }
+          else if (c.ext === 'md') out.notes.push(await note(c, where, topic));
+          else out.files.push(c);
+        }
+        return out;
+      };
+      const order = (l) => l.notes.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.name.localeCompare(b.name, undefined, { numeric: true }));
+      const topics = [];
+      for (const t of s.children.filter((c) => c.folder)) { const g = await gather(t, '', t.name); order(g); topics.push({ name: t.name, ...g }); }
+      const loose = { notes: [], files: [] };
+      for (const c of s.children.filter((x) => !x.folder)) { if (c.ext === 'md') loose.notes.push(await note(c, '')); else loose.files.push(c); }
+      order(loose);
+      await write(page, subjectContentsPage({ name: s.name, master: masterPath, topics, loose }));
+      const all = [...topics.flatMap((t) => t.notes), ...loose.notes];
+      const last = all.reduce((m, n) => Math.max(m, n.mtime || 0), 0);
+      rows.push({ name: s.name, page, topics, notes: all.length, cues: all.reduce((n, x) => n + x.cues, 0), last: last ? dayString(new Date(last)) : '' });
+    }
+    recent.sort((a, b) => b.mtime - a.mtime);
+    await write(masterPath, subjectsMasterPage(rows, recent.filter((n) => n.mtime).slice(0, 10), v.getAbstractFileByPath(canvasPath) ? canvasPath : ''));
+    return masterPath;
+  }
+  // everything kept up to date: a little after a change in the subjects (a note, a folder, a
+  // setting), the contents pages, the canvas (when there is one) and the Subjects list made again
+  scheduleSubjects(path) {
+    if (path !== undefined) {
+      const root = this.subjectsRoot();
+      if (root && !(path === root || path.startsWith(root + '/'))) return;
+      if (path && /\.md$/.test(path) && this.isOwnPage(path)) return;
+    }
+    window.clearTimeout(this._subjectsT);
+    this._subjectsT = window.setTimeout(async () => {
+      try {
+        if (this.settings['contents-pages'] !== false) await this.writeSubjectContents();
+        await this.openSubjectsCanvas(false);
+        for (const leaf of this.app.workspace.getLeavesOfType('lp-subjects')) if (leaf.view && leaf.view.draw) leaf.view.draw();
+      } catch (e) { console.error('Lined Paper Pages: subjects', e); }
+    }, 2500);
+  }
   // the subjects folder, in the left sidebar beside the files
   async showSubjects() {
     const ws = this.app.workspace;
@@ -4370,8 +4510,8 @@ module.exports = class LinedPaperPages extends Plugin {
     if (!file && !open) return null;
     const old = file ? await v.read(file) : '';
     const arrows = this.settings._arrowColours || {};
-    const tree = folderTree(entries, root);
-    const text = subjectsCanvas(tree, old, (s) => canvasOfArrow(arrows[s.path]));
+    const tree = folderTree(entries.filter((e) => e.folder || !this.isOwnPage(e.path)), root);
+    const text = subjectsCanvas(tree, old, (s) => canvasOfArrow(arrows[s.path]), (s) => (this.settings['contents-pages'] !== false ? this.ownPagePath(s.path, s.name) : ''));
     // (each page's colour as written, by its subject)
     const written = this.settings._canvasColours = {};
     try { for (const n of JSON.parse(text).nodes) if (n.type === 'group' && /^lp-page-\d+$/.test(n.id)) { const s = tree.children.find((x) => x.folder && x.name === n.label); if (s) written[s.path] = n.color || ''; } } catch (e) { /* */ }
@@ -6417,7 +6557,7 @@ module.exports.cueCardsNote = cueCardsNote;
 module.exports.formatCard = formatCard;
 module.exports.linkedPages = linkedPages;
 module.exports.hardBreaks = hardBreaks;
-Object.assign(module.exports, { folderTree, subjectsCanvas, arrowOfCanvas, canvasOfArrow, EXAMPLE_NOTE, TEXT_SIZES, tintMarks, COMMAND_ICONS, commandIcon, STUDY_VAULT, hotkeyText, HOTKEY_FAMILIES, SYMBOLS, MATH_TEMPLATES, scriptText, chemFormula, inMath, diagramPageText, mermaidBlocks, cardId, nextReview, cardDue, gapQuote, draftQuestion, outline, diagramFrom, aiPrompt, aiAnswer, cueGroups, topicIndex, plainText, BOX_DAYS });
+Object.assign(module.exports, { folderTree, subjectsCanvas, subjectContentsPage, subjectsMasterPage, arrowOfCanvas, canvasOfArrow, EXAMPLE_NOTE, TEXT_SIZES, tintMarks, COMMAND_ICONS, commandIcon, STUDY_VAULT, hotkeyText, HOTKEY_FAMILIES, SYMBOLS, MATH_TEMPLATES, scriptText, chemFormula, inMath, diagramPageText, mermaidBlocks, cardId, nextReview, cardDue, gapQuote, draftQuestion, outline, diagramFrom, aiPrompt, aiAnswer, cueGroups, topicIndex, plainText, BOX_DAYS });
 module.exports.fetchPluginVersion = fetchPluginVersion;
 module.exports.fitOffscreen = fitOffscreen;
 module.exports.cardNewLine = cardNewLine;

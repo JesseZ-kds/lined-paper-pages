@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.44.0] - 2026-12-09
+
+### Added
+- **A contents page in each subject** (`Subjects/English/English.md`): a link up to the master, how
+  many topics, notes and questions; each topic with its notes in date order (the date in a note's
+  properties or name; the folders in a topic shown as "Characters › …"), each with its date, its
+  number of questions, and what it is (definition, quote, diagram, cue cards); the files kept there
+  (PDF, canvas, pictures); and the notes not in a topic yet.
+- **The master contents page** (`Subjects/Subjects.md`): a link to the canvas; a table of every
+  subject (its contents page, topics, notes, questions, last written); each subject's topics; the
+  ten notes written last.
+- **Everything kept up to date by itself**: a moment after anything in the subjects folder changes
+  (a note written, added, moved, renamed or deleted, a folder) or a setting changes, the contents
+  pages, the canvas (when there is one) and the Subjects list are made again; only what changed is
+  written. On the canvas, each subject's title links its contents page, and the plugin's own pages
+  are not listed as notes.
+- A note of yours with the page's name is never written over (the page is then "English contents").
+- Settings → Contents pages for subjects (on); Paper: subjects contents pages, to make them now.
+
 ## [1.43.0] - 2026-12-09
 
 ### Added

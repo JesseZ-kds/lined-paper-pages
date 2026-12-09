@@ -14,7 +14,7 @@ button to put it back to its default, and **Reset all** resets everything.
 | **Cornell notes** | Cue column width · Centre the question across the page (off) · Centre full-width lines · Summary height · Summary minimum height · Full-width block lines · Column labels · Labels on page 2, 3 … |
 | **Callouts** | Callout box height (80 %) · Callout text size |
 | **Toolbar** | Toolbar (on) · Toolbar: Insert / Maths / Pens / Highlighters / Marks / Study (each on or off) · Where (a corner) · Faded until you point at it · The "Add a revised …" button |
-| **Definitions, quotes and diagrams** | Folder of your subjects (Subjects) · Folder for definitions (Definitions) · Folder for quotes (Quotes) · Folder for diagrams |
+| **Definitions, quotes and diagrams** | Contents pages for subjects (on) · Folder of your subjects (Subjects) · Folder for definitions (Definitions) · Folder for quotes (Quotes) · Folder for diagrams |
 | **Cue cards** | Card size (18 / 8 / 6 / 4 a page) · Answers (on the back for double-sided printing, beside the question to fold, on their own pages) · Card text size · Ruled cards · Cards for definitions and quotes · A quote's card (who said it / the quote on the front) · Cue card pages (kept, or only for printing) · Cut lines · Handwriting on the cards · The note's name on each card · Folder for cue card pages |
 | **Revision and AI** | Review shows (the notes covered / the highlighted words blanked out) · Gemini API key (and Check) · Gemini model |
 | **Updates** | Say which version is running each time Obsidian starts (off: only once after an update) · Look for a new version when Obsidian starts (on) · Install a new version without asking (off) |
