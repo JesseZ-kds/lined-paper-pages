@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.45.0] - 2026-12-09
+
+### Added
+- **Folder titles**: a folder keeps its short name (Unit 1) and is shown with its title on the
+  contents pages, the master page and the canvas: "Unit 1 - Born a Crime". Give a title with
+  **Title** on the folder's menu in Subjects, or on the canvas (the master): type a topic card's
+  heading, or a subject page's name, as "Unit 1 - Born a Crime", "Unit 1: Born a Crime" or just
+  "Born a Crime"; typing just "Unit 1" takes the title off. The contents pages and the canvas follow
+  a moment later; a title stays with its folder when the folder is renamed or moved.
+
+### Fixed
+- **Empty folders in Subjects** showed an open arrow over an empty list: a folder with nothing in it
+  now stays closed.
+- **A contents page said its name twice** (Obsidian's title above it, then the same as a heading):
+  the heading is left out unless it says more (a title: "Unit 1 - Born a Crime").
+- **A subject whose units had no notes yet** said "Nothing here yet": its units are listed, each
+  with "No notes yet".
+
 ## [1.44.0] - 2026-12-09
 
 ### Added

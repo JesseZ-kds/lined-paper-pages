@@ -74,7 +74,7 @@ test('Paper: subjects: everything in the subjects folder in the file list\'s own
     assert.deepEqual(r.closed, [true, false]);
     assert.deepEqual(r.opened, ['Subjects/RS/Beginning of Life/IVF.md']);
     assert.equal(r.collapsed, 0);
-    assert.equal(r.expanded, 0);
+    assert.equal(r.expanded, 1, 'all open but the empty folder: it stays closed (no empty list)');
     assert.match(r.none, /No subjects yet: New subject \(above\) makes a folder in "Subjects"/);
   } finally {
     await context.close();
@@ -321,8 +321,6 @@ test('contents pages: one in each subject (its topics, their notes in date order
     assert.equal(r.rs, `---
 format: contents
 ---
-# RS
-
 [[Subjects/Subjects|↑ Subjects]] · 1 topic · 4 notes · 3 questions
 
 ## Beginning of Life
@@ -340,8 +338,6 @@ format: contents
     assert.equal(r.top, `---
 format: contents
 ---
-# Subjects
-
 2 subjects · 6 notes
 
 | Subject | Topics | Notes | Questions | Last written |
@@ -368,6 +364,91 @@ format: contents
     assert.equal(r.canvasOwn, false, 'the contents pages are not listed as notes');
     assert.equal(r.ignored, 0, 'not for a change outside the subjects, or to its own pages');
     assert.equal(r.scheduled, 2, 'for a change in the subjects, or a setting');
+  } finally {
+    await context.close();
+  }
+});
+
+test('a folder\'s title: "Unit 1" shown as "Unit 1 - Born a Crime" on the contents pages and the canvas; given in Subjects (Title) or on the canvas; kept when the folder is renamed', async () => {
+  const { page, context } = await openReading({ name: 'titles', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
+  try {
+    await page.evaluate(FAKES);
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin;
+      const { vault } = window.makeVault(plugin, {
+        'Subjects/English/Unit 1/Chapter 1.md': '# a', 'Subjects/English/Unit 2/Poem.md': '# b', 'Subjects/History/Cold War/Berlin.md': '# c',
+      });
+      const flush = async () => { await plugin.writeSubjectContents(); await plugin.openSubjectsCanvas(false); };
+      let scheduled = 0; plugin.scheduleSubjects = () => { scheduled++; };
+      const out = {};
+      // in Subjects: Title on Unit 1
+      plugin.askTitle({ path: 'Subjects/English/Unit 1', name: 'Unit 1' });
+      const inp = document.querySelector('.modal input');
+      inp.value = 'Born a Crime'; inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      out.titles1 = { ...plugin.settings._folderTitles };
+      out.scheduled = scheduled;
+      await plugin.openSubjectsCanvas(true);
+      await flush();
+      out.page = vault.files['Subjects/English/English.md'].text.split('\n').filter((l) => l.startsWith('## '));
+      out.master = vault.files['Subjects/Subjects.md'].text.split('\n').filter((l) => /^- Unit/.test(l));
+      const canvas = () => JSON.parse(vault.files['Subjects/Subjects.canvas'].text);
+      out.cards = canvas().nodes.filter((n) => /-box-/.test(n.id)).map((n) => n.text.split('\n')[0]);
+      // on the canvas: Unit 2's card heading typed, History's page renamed
+      const edit = (f) => { const d = canvas(); d.nodes.forEach(f); vault.files['Subjects/Subjects.canvas'].text = JSON.stringify(d); };
+      edit((n) => {
+        if (n.type === 'text' && /^## Unit 2/.test(n.text)) n.text = n.text.replace(/^## Unit 2/, '## Unit 2: Poetry Anthology');
+        if (n.type === 'group' && n.label === 'History') n.label = 'History - Modern World';
+      });
+      out.changed = await plugin.canvasColoursChanged(vault.files['Subjects/Subjects.canvas']);
+      out.titles2 = { ...plugin.settings._folderTitles };
+      await flush();
+      out.after = canvas().nodes.filter((n) => n.type === 'group' || /-box-/.test(n.id)).map((n) => n.label || n.text.split('\n')[0]);
+      out.again = await plugin.canvasColoursChanged(vault.files['Subjects/Subjects.canvas']);
+      // a title taken off on the canvas: back to the folder's name
+      edit((n) => { if (n.type === 'group' && n.label === 'History - Modern World') n.label = 'History'; });
+      await plugin.canvasColoursChanged(vault.files['Subjects/Subjects.canvas']);
+      out.titles3 = { ...plugin.settings._folderTitles };
+      plugin.renameArrowColours({ path: 'Subjects/English/Unit 01' }, 'Subjects/English/Unit 1');
+      out.renamed = { ...plugin.settings._folderTitles };
+      return out;
+    });
+    assert.deepEqual(r.titles1, { 'Subjects/English/Unit 1': 'Born a Crime' });
+    assert.equal(r.scheduled, 1, 'the pages made again');
+    assert.deepEqual(r.page, ['## Unit 1 - Born a Crime', '## Unit 2'], 'the subject\'s contents page');
+    assert.deepEqual(r.master, ['- Unit 1 - Born a Crime (1)', '- Unit 2 (1)'], 'the master');
+    assert.deepEqual(r.cards, ['## Unit 1 - Born a Crime', '## Unit 2', '## Cold War'], 'the canvas');
+    assert.equal(r.changed, true);
+    assert.deepEqual(r.titles2, { 'Subjects/English/Unit 1': 'Born a Crime', 'Subjects/English/Unit 2': 'Poetry Anthology', 'Subjects/History': 'Modern World' }, 'typed on the canvas: a card\'s heading, a page\'s name');
+    assert.deepEqual(r.after, ['English', '## Unit 1 - Born a Crime', '## Unit 2 - Poetry Anthology', 'History - Modern World', '## Cold War'], 'the canvas made again with them');
+    assert.equal(r.again, false, 'nothing more to take');
+    assert.deepEqual(r.titles3, { 'Subjects/English/Unit 1': 'Born a Crime', 'Subjects/English/Unit 2': 'Poetry Anthology' });
+    assert.deepEqual(r.renamed, { 'Subjects/English/Unit 01': 'Born a Crime', 'Subjects/English/Unit 2': 'Poetry Anthology' }, 'kept when the folder is renamed');
+  } finally {
+    await context.close();
+  }
+});
+
+test('an empty folder stays closed in Subjects; a subject\'s units with no notes yet are listed on its contents page', async () => {
+  const { page, context } = await openReading({ name: 'empty', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
+  try {
+    await page.evaluate(FAKES);
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin;
+      const { vault } = window.makeVault(plugin, {});
+      plugin.vaultEntries = () => ['Subjects', 'Subjects/Science', 'Subjects/Science/Unit 1', 'Subjects/Science/Unit 2'].map((path) => ({ path, folder: true }));
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      plugin.drawSubjects(host, {});
+      const unit = () => host.querySelector('.nav-folder-title[data-path="Subjects/Science/Unit 1"]');
+      const out = { closed: unit().parentElement.classList.contains('is-collapsed'), arrow: unit().querySelector('.collapse-icon').classList.contains('is-collapsed'), children: !!unit().parentElement.querySelector('.nav-folder-children') };
+      unit().click();
+      out.still = unit().parentElement.classList.contains('is-collapsed');
+      await plugin.writeSubjectContents();
+      out.page = vault.files['Subjects/Science/Science.md'].text;
+      return out;
+    });
+    assert.deepEqual([r.closed, r.arrow, r.children, r.still], [true, true, false, true], 'closed, its arrow closed, no list under it, and a click does not open it onto nothing');
+    assert.equal(r.page, '---\nformat: contents\n---\n[[Subjects/Subjects|↑ Subjects]] · 2 topics · 0 notes\n\n## Unit 1\n\n*No notes yet*\n\n## Unit 2\n\n*No notes yet*\n', 'its units listed, no heading repeating the page\'s name');
   } finally {
     await context.close();
   }

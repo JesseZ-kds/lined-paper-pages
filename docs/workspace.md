@@ -40,8 +40,12 @@ Attachments/              pictures you paste
   anything else you keep there (canvases, PDFs, pictures). It works like the file list: click a note
   to open it (Ctrl: a new tab), drag it into a pane, Ctrl-hover to preview it, right-click for
   Obsidian's own menu, and on a folder **New note** (a Cornell note from your template), **New
-  folder** and **Arrow colour** (its > in one of the theme's colours, or any colour; *The theme's
-  colour* puts it back).
+  folder**, **Title** and **Arrow colour** (its > in one of the theme's colours, or any colour; *The
+  theme's colour* puts it back).
+- **Titles**: keep the folders short (Unit 1, Unit 2 …) and give each a title (*Born a Crime*): the
+  contents pages and the canvas then say *Unit 1 - Born a Crime*. Give it with **Title** on the
+  folder's menu, or on the canvas: type the card's heading (or a subject page's name) as *Unit 1 -
+  Born a Crime*, *Unit 1: Born a Crime* or just *Born a Crime*. Typing only *Unit 1* takes it off.
 - **Canvas** (the button at the top): `Subjects.canvas`, a page for each subject with a card of
   links for each topic. It is made again from the folders each time you open it from here; cards and
   arrows you add are kept. It is the master of the subjects' colours: change a page's colour on the
