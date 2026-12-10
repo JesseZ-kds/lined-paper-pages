@@ -737,3 +737,28 @@ format: contents
     await context.close();
   }
 });
+
+test('a contents page open in editing mode is not written under your cursor (no "modified externally"): it is written once you are no longer editing it', async () => {
+  const { page, context } = await openReading({ name: 'editing', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
+  try {
+    await page.evaluate(FAKES);
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin;
+      const { vault } = window.makeVault(plugin, { 'Subjects/RS/Unit 1/Abortion.md': '# a' });
+      await plugin.writeSubjectContents();
+      const p = 'Subjects/RS/RS.md';
+      let mode = 'source';
+      plugin.app.workspace.getLeavesOfType = (t) => (t === 'markdown' ? [{ view: { file: { path: p }, getMode: () => mode } }] : []);
+      await vault.create('Subjects/RS/Unit 1/IVF.md', '# b');
+      await plugin.writeSubjectContents();
+      const out = { editing: /IVF/.test(vault.files[p].text), waiting: plugin._pagesWaiting, master: /Unit 1 \(2\)/.test(vault.files['Subjects/Subjects.md'].text) };
+      mode = 'preview';
+      await plugin.writeSubjectContents();
+      out.reading = /IVF/.test(vault.files[p].text);
+      return out;
+    });
+    assert.deepEqual(r, { editing: false, waiting: true, master: true, reading: true }, 'held back while edited (the other pages written), then written');
+  } finally {
+    await context.close();
+  }
+});

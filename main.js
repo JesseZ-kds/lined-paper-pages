@@ -2747,6 +2747,9 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.48.2': [
+    ['Quieter', 'no more "modified externally, merging changes" on a contents page you are editing: it is brought up to date once you leave it.'],
+  ],
   '1.48.1': [
     ['Semesters', 'with All shown, each semester\'s units are on the contents pages, the master and the canvas (not "Nothing here yet").'],
   ],
@@ -3614,6 +3617,8 @@ module.exports = class LinedPaperPages extends Plugin {
     if (this.registerObsidianProtocolHandler) this.registerObsidianProtocolHandler('lined-paper-subjects', (p) => { this.setSubjectsShow(p.show || '').catch(() => {}); });
     const panel = (follow = false) => { window.clearTimeout(this._panelT); this._panelT = window.setTimeout(() => this.refreshCardPanel(follow).catch(() => {}), 500); };
     this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => { const v = leaf && leaf.view; if (v && v.file && v.getViewType && v.getViewType() === 'markdown') { this.cardSource = v.file; panel(); } }));
+    // (a contents page held back while you were editing it: written now that you may have left it)
+    for (const ev of ['active-leaf-change', 'layout-change']) this.registerEvent(this.app.workspace.on(ev, () => { if (this._pagesWaiting) { this._pagesWaiting = false; this.scheduleSubjects(); } }));
     if (this.app.workspace.on) this.registerEvent(this.app.workspace.on('editor-change', (ed, info) => { if (info && info.file && info.file === this.cardSource) panel(true); }));
     // review mode: a click on a covered notes column shows it (and hides it again)
     this.registerDomEvent(document, 'click', (e) => this.onReviewClick(e), true);
@@ -4529,7 +4534,12 @@ module.exports = class LinedPaperPages extends Plugin {
     const write = async (path, text) => {
       const f = v.getAbstractFileByPath(path);
       if (!f) await v.create(path, text);
-      else if ((await v.read(f)) !== text) await v.modify(f, text);
+      else if ((await v.read(f)) !== text) {
+        // (a page open in editing mode is not written under your cursor: Obsidian would merge it and
+        // say "modified externally". It is written once you are no longer editing it.)
+        if (this.beingEdited(path)) { this._pagesWaiting = true; return; }
+        await v.modify(f, text);
+      }
     };
     const rows = [];
     for (const s of subjects) {
@@ -4584,6 +4594,10 @@ module.exports = class LinedPaperPages extends Plugin {
     this.settings._pages = pages;
     await write(masterPath, subjectsMasterPage(rows, recent.filter((n) => n.mtime).slice(0, 10), v.getAbstractFileByPath(canvasPath) ? canvasPath : '', masterPath.replace(/^.*\//, '').replace(/\.md$/, ''), show, periods.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))));
     return masterPath;
+  }
+  // is this page open in a note's editing mode (source or Live Preview)?
+  beingEdited(path) {
+    return this.app.workspace.getLeavesOfType('markdown').some((l) => l.view && l.view.file && l.view.file.path === path && l.view.getMode && l.view.getMode() === 'source');
   }
   // everything kept up to date: a little after a change in the subjects (a note, a folder, a
   // setting), the contents pages, the canvas (when there is one) and the Subjects list made again

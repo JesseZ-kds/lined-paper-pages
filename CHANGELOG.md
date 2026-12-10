@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.48.2] - 2026-12-10
+
+### Fixed
+- **"… has been modified externally, merging changes automatically"** showed when a contents page was
+  open in editing mode while it was brought up to date. A page you are editing (source or Live
+  Preview) is no longer written under your cursor: it is brought up to date as soon as you go to
+  another note or switch it to reading view (the other pages, and one open in reading view, still
+  straight away).
+
 ## [1.48.1] - 2026-12-10
 
 ### Fixed
