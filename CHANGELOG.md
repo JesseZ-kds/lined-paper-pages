@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.48.0] - 2026-12-10
+
+### Fixed
+- **The contents pages and the canvas did not follow the semester shown** (or a folder shown only,
+  or what is hidden): Subjects showed Sem 1's units, the pages and the canvas still Sem 1 and Sem 2.
+  All of them are now made from the same subjects as Subjects shows: with Sem 1, a subject's page and
+  its canvas page list its Sem 1 units (the page saying "Sem 1"); a hidden folder or file is left out
+  of them too. Switching the semester, hiding, showing again or showing only a folder makes the
+  pages and the canvas again straight away; a title typed on a page still reaches the right folder.
+
+### Changed
+- **A folder's folders take its colour**, a little darker at each level down (the theme's rainbow
+  colour, AnuPpuccin's included, and the folder's arrow colour), instead of the theme's next colour.
+  An arrow colour chosen for a folder inside starts its own shades.
+
 ## [1.47.0] - 2026-12-10
 
 ### Added

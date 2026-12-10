@@ -52,6 +52,11 @@ Attachments/              pictures you paste
   property, or in *Settings → Subjects → Show only*. With Sem 1: in Subjects each subject lists its
   Sem 1 units straight under it (no Sem folders), and the master page is each subject with its units.
   "Sem 1", "Semester 1" and "sem1" are the same; a subject with no semester folders shows as it is.
+- What is shown is the same everywhere: the semester shown, a folder shown only, and what you hid
+  apply to the contents pages, the master and the canvas as to Subjects, and changing any of them
+  makes them all again.
+- A folder's folders take its colour (the theme's rainbow colour, and its arrow colour), a little
+  darker at each level down, so they belong together but can be told apart.
 - The contents pages are listed first: the master at the top, each subject's at the top of it.
 - **Titles**: keep the folders short (Unit 1, Unit 2 …) and give each a title (*Born a Crime*): the
   contents pages and the canvas then say *Unit 1 - Born a Crime*. Give it with **Title** on the

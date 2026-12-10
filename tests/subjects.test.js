@@ -621,3 +621,67 @@ Show: [All](obsidian://lined-paper-subjects?show=) · **Sem 1** · [Sem 2](obsid
     await context.close();
   }
 });
+
+test('everything shows the same: the semester shown, a folder shown only, and what is hidden, on the contents pages and the canvas as in Subjects; a change remakes them all', async () => {
+  const { page, context } = await openReading({ name: 'sync', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
+  try {
+    await page.evaluate(FAKES);
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin;
+      const { vault } = window.makeVault(plugin, {
+        'Subjects/English/Sem 1/Unit 1/Chapter 1.md': '# a', 'Subjects/English/Sem 1/Unit 2/Poem.md': '# b', 'Subjects/English/Sem 2/Unit 3/Play.md': '# c',
+        'Subjects/Maths/Unit 1/Algebra.md': '# d', 'Subjects/Maths/Unit 2/Geometry.md': '# e',
+      });
+      const heads = (p) => vault.files[p].text.split('\n').filter((l) => /^## /.test(l));
+      const cards = () => JSON.parse(vault.files['Subjects/Subjects.canvas'].text).nodes.filter((n) => /-box-/.test(n.id)).map((n) => n.text.split('\n')[0]);
+      const out = {};
+      await plugin.writeSubjectContents(); await plugin.openSubjectsCanvas(false) || await plugin.openSubjectsCanvas(true);
+      out.all = [heads('Subjects/English/English.md'), cards()];
+      await plugin.setSubjectsShow('Sem 1');
+      out.sem1 = [heads('Subjects/English/English.md'), vault.files['Subjects/English/English.md'].text.split('\n')[3], cards()];
+      // a unit hidden: gone from the pages and the canvas too (once made again)
+      plugin.settings._hidden = ['Subjects/Maths/Unit 2'];
+      await plugin.writeSubjectContents(); await plugin.openSubjectsCanvas(false);
+      out.hidden = [heads('Subjects/Maths/Maths.md'), cards(), /Unit 2/.test(vault.files['Subjects/Subjects.md'].text.split('## [[Subjects/Maths')[1])];
+      // a title typed on the page of a unit shown in Sem 1: the right folder takes it
+      const f = 'Subjects/English/English.md';
+      vault.files[f].text = vault.files[f].text.replace('## Unit 2', '## Unit 2 - Poetry');
+      await plugin.pageEdited(f);
+      out.title = plugin.settings._folderTitles;
+      return out;
+    });
+    assert.deepEqual(r.all, [['## Sem 1', '## Sem 2'], ['## Sem 1', '## Sem 2', '## Unit 1', '## Unit 2']], 'All: the semesters');
+    assert.deepEqual(r.sem1, [['## Unit 1', '## Unit 2'], '[[Subjects/Subjects|↑ Subjects]] · Sem 1 · 2 topics · 2 notes', ['## Unit 1', '## Unit 2', '## Unit 1', '## Unit 2']], 'Sem 1: its units on the subject\'s page and on the canvas, as in Subjects');
+    assert.deepEqual(r.hidden, [['## Unit 1'], ['## Unit 1', '## Unit 2', '## Unit 1'], false], 'hidden: left out of the pages and the canvas');
+    assert.deepEqual(r.title, { 'Subjects/English/Sem 1/Unit 2': 'Poetry' });
+  } finally {
+    await context.close();
+  }
+});
+
+test('a folder\'s folders in its colour, a little darker at each level down (the theme\'s rainbow colour, and a chosen arrow colour)', async () => {
+  const { page, context } = await openReading({ name: 'shade', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
+  try {
+    await page.evaluate(FAKES);
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin;
+      window.makeVault(plugin, { 'Subjects/English/Sem 1/Unit 1/Chapter 1.md': '# a', 'Subjects/History/Cold War/Cuba.md': '# b' });
+      plugin.settings._arrowColours = { 'Subjects/English': '#c80000' };
+      // (a theme's rainbow folders: a colour for each subject, as AnuPpuccin's --rainbow-folder-color)
+      const st = document.createElement('style');
+      st.textContent = '.nav-files-container > div > .nav-folder { --rainbow-folder-color: 200, 100, 50; }';
+      document.head.appendChild(st);
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      plugin.drawSubjects(host, {});
+      const rain = (p) => getComputedStyle(host.querySelector(`[data-path="${p}"]`).parentElement).getPropertyValue('--rainbow-folder-color').trim();
+      const arrow = (p) => getComputedStyle(host.querySelector(`[data-path="${p}"] .nav-folder-collapse-indicator`)).color;
+      return { rain: ['Subjects/English', 'Subjects/English/Sem 1', 'Subjects/English/Sem 1/Unit 1', 'Subjects/History/Cold War'].map(rain), arrows: ['Subjects/English', 'Subjects/English/Sem 1', 'Subjects/English/Sem 1/Unit 1'].map(arrow), history: arrow('Subjects/History/Cold War') };
+    });
+    assert.deepEqual(r.rain, ['200, 100, 50', '172, 86, 43', '148, 74, 37', '172, 86, 43'], 'the subject\'s colour, darker at each level');
+    assert.deepEqual(r.arrows, ['rgb(200, 0, 0)', 'rgb(172, 0, 0)', 'rgb(148, 0, 0)'], 'the arrow\'s colour too');
+    assert.notEqual(r.history, 'rgb(172, 0, 0)', 'only under the folder it was chosen for');
+  } finally {
+    await context.close();
+  }
+});

@@ -2747,6 +2747,10 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.48.0': [
+    ['In step', 'the contents pages and the canvas show what Subjects shows: the semester, a folder shown only, what is hidden.'],
+    ['Colours', 'a folder\'s folders in its colour, a little darker at each level down.'],
+  ],
   '1.47.0': [
     ['Semesters', 'show only Sem 1 (or Sem 2 …): each subject\'s units straight under it, in Subjects and on the master page. Switch at the top of the master page, or Settings → Subjects.'],
   ],
@@ -3416,7 +3420,7 @@ function subjectContentsPage(s) {
   const cues = [...s.topics.flatMap((t) => t.notes), ...s.loose.notes].reduce((n, x) => n + (x.cues || 0), 0);
   // (the heading only when it says more than the page's own name, which Obsidian shows above it)
   const out = ['---', `format: ${OWN_PAGE}`, '---', ...(s.name !== s.file ? [`# ${s.name}`, ''] : []),
-    [wikilink(s.master, '↑ Subjects'), s.topics.length ? plural(s.topics.length, 'topic') : '', plural(notes, 'note'), cues ? plural(cues, 'question') : ''].filter(Boolean).join(' · '), ''];
+    [wikilink(s.master, '↑ Subjects'), s.show || '', s.topics.length ? plural(s.topics.length, 'topic') : '', plural(notes, 'note'), cues ? plural(cues, 'question') : ''].filter(Boolean).join(' · '), ''];
   const kind = { def: 'definition', quote: 'quote', diagram: 'diagram', cards: 'cue cards' };
   const list = (title, l, always) => {
     if (!l.notes.length && !l.files.length && !always) return;
@@ -4461,6 +4465,7 @@ module.exports = class LinedPaperPages extends Plugin {
     await this.saveData(this.settings);
     for (const leaf of this.app.workspace.getLeavesOfType('lp-subjects')) if (leaf.view && leaf.view.draw) leaf.view.draw();
     if (this.settings['contents-pages'] !== false) await this.writeSubjectContents().catch(() => {});
+    await this.openSubjectsCanvas(false).catch(() => {});
     return true;
   }
   async pageEdited(path) {
@@ -4500,11 +4505,14 @@ module.exports = class LinedPaperPages extends Plugin {
   async writeSubjectContents() {
     const app = this.app, v = app.vault;
     const entries = this.vaultEntries(), root = this.subjectsRoot(entries);
-    const tree = folderTree(entries.filter((e) => e.folder || !this.isOwnPage(e.path)), root);
+    const tree = this.subjectsTree(entries, root);
     const subjects = tree.children.filter((s) => s.folder);
     const masterPath = this.ownPagePath(root, root ? root.replace(/^.*\//, '') : 'Subjects');
     const canvasPath = this.subjectsCanvasPath(entries);
-    const recent = [], label = (n) => this.folderLabel(n), pages = {}, periods = [], show = this.subjectsShow();
+    const recent = [], label = (n) => this.folderLabel(n), pages = {}, show = this.subjectsShow();
+    // (the semesters there are, for the master's switch: every subject's semester folders)
+    const periods = [];
+    for (const s of folderTree(entries, root).children) for (const c of s.children || []) if (c.folder && PERIOD_RE.test(c.name) && !periods.some((p) => samePeriod(p, c.name))) periods.push(c.name);
     const write = async (path, text) => {
       const f = v.getAbstractFileByPath(path);
       if (!f) await v.create(path, text);
@@ -4540,15 +4548,13 @@ module.exports = class LinedPaperPages extends Plugin {
       const loose = { notes: [], files: [] };
       for (const c of s.children.filter((x) => !x.folder)) { if (c.ext === 'md') loose.notes.push(await note(c, '')); else loose.files.push(c); }
       order(loose);
-      await write(page, subjectContentsPage({ name: label(s), file: page.replace(/^.*\//, '').replace(/\.md$/, ''), master: masterPath, topics, loose }));
+      await write(page, subjectContentsPage({ name: label(s), file: page.replace(/^.*\//, '').replace(/\.md$/, ''), master: masterPath, topics, loose, show }));
       pages[page] = { subject: s.path, topics: s.children.filter((c) => c.folder).map((c) => c.path) };
       const all = [...topics.flatMap((t) => t.notes), ...loose.notes];
       const last = all.reduce((m, n) => Math.max(m, n.mtime || 0), 0);
       // (the units of the semester shown: in its folder, or the subject's own if it has no semesters)
-      const sems = s.children.filter((c) => c.folder && PERIOD_RE.test(c.name));
-      sems.forEach((c) => { if (!periods.some((p) => samePeriod(p, c.name))) periods.push(c.name); });
-      const sem = show && sems.find((c) => samePeriod(c.name, show));
-      const units = (sem ? sem.children : sems.length ? [] : s.children).filter((c) => c.folder && !PERIOD_RE.test(c.name)).map(label);
+      // (the units: its folders as shown, the semester's when one is shown)
+      const units = s.children.filter((c) => c.folder).map(label);
       rows.push({ name: label(s), page, topics, units, notes: all.length, cues: all.reduce((n, x) => n + x.cues, 0), last: last ? dayString(new Date(last)) : '' });
     }
     recent.sort((a, b) => b.mtime - a.mtime);
@@ -4580,6 +4586,27 @@ module.exports = class LinedPaperPages extends Plugin {
     let leaf = ws.getLeavesOfType('lp-subjects')[0];
     if (!leaf) { leaf = (ws.getLeftLeaf && ws.getLeftLeaf(false)) || ws.getLeaf('tab'); await leaf.setViewState({ type: 'lp-subjects', active: true }); }
     if (ws.revealLeaf) ws.revealLeaf(leaf);
+  }
+  // The subjects as they are shown, the same in Subjects, on the contents pages and on the canvas:
+  // the semester shown (each subject its units, the semester's folder left out); a folder set to show
+  // only one of its folders (that one's things in its place); what you hid left out (in the list,
+  // faded while "Show hidden" is on); the contents pages first (in the list; elsewhere, left out).
+  subjectsTree(entries, root, { list = false, showHidden = false } = {}) {
+    const hidden = new Set(this.settings._hidden || []), only = this.settings._only || {}, show = this.subjectsShow();
+    const own = (c) => !c.folder && this.isOwnPage(c.path);
+    const shape = (n) => {
+      let kids = n.children;
+      const sem = show && n.depth === 0 && !only[n.path] && kids.some((c) => c.folder && PERIOD_RE.test(c.name)) ? kids.find((c) => c.folder && samePeriod(c.name, show)) || { children: [] } : null;
+      if (sem) kids = kids.filter((c) => !(c.folder && PERIOD_RE.test(c.name))).concat(sem.children);
+      const one = only[n.path] && kids.find((c) => c.folder && c.path === only[n.path]);
+      if (one) kids = kids.filter(own).concat(one.children);
+      kids = kids.filter((c) => (list && showHidden) || !hidden.has(c.path));
+      kids = list ? kids.filter(own).concat(kids.filter((c) => !own(c))) : kids.filter((c) => !own(c));
+      return kids.map((c) => (c.folder ? { ...c, children: shape(c), shownIn: n.path } : { ...c, shownIn: n.path }));
+    };
+    const tree = { ...folderTree(entries, root), path: root };
+    tree.children = shape(tree);
+    return tree;
   }
   // every file and folder of the vault: [{ path, folder }]
   vaultEntries() {
@@ -4615,7 +4642,7 @@ module.exports = class LinedPaperPages extends Plugin {
     if (!file && !open) return null;
     const old = file ? await v.read(file) : '';
     const arrows = this.settings._arrowColours || {};
-    const tree = folderTree(entries.filter((e) => e.folder || !this.isOwnPage(e.path)), root);
+    const tree = this.subjectsTree(entries, root);
     const text = subjectsCanvas(tree, old, (s) => canvasOfArrow(arrows[s.path]), (s) => (this.settings['contents-pages'] !== false ? this.ownPagePath(s.path, s.name) : ''), (n) => this.folderLabel(n));
     // (which page and which card is which folder, and each page's colour as written)
     const written = this.settings._canvasColours = {}, ids = this.settings._canvasIds = {};
@@ -4790,26 +4817,10 @@ module.exports = class LinedPaperPages extends Plugin {
     const entries = this.vaultEntries(), root = this.subjectsRoot(entries);
     const hidden = new Set(this.settings._hidden || []), only = this.settings._only || {};
     const showHidden = !!this._sjShowHidden;
-    // What is listed: what you hid left out (shown faded while "Show hidden" is on); a folder set to
-    // show only one of its folders (English: only Sem 1) lists that folder's things in its place;
-    // the contents pages first, before the folders and the rest.
     const parentOf = (p) => p.replace(/\/[^/]*$/, '');
-    const show = this.subjectsShow();
-    const shape = (n) => {
-      let kids = n.children;
-      // (a subject with semesters, one shown: that one's units, the others left out)
-      const sem = show && n.depth === 0 && !only[n.path] && kids.some((c) => c.folder && PERIOD_RE.test(c.name)) ? kids.find((c) => c.folder && samePeriod(c.name, show)) || { children: [] } : null;
-      if (sem) kids = kids.filter((c) => !(c.folder && PERIOD_RE.test(c.name))).concat(sem.children);
-      const one = only[n.path] && kids.find((c) => c.folder && c.path === only[n.path]);
-      if (one) kids = kids.filter((c) => !c.folder && this.isOwnPage(c.path)).concat(one.children);
-      kids = kids.filter((c) => showHidden || !hidden.has(c.path));
-      kids = kids.filter((c) => !c.folder && this.isOwnPage(c.path)).concat(kids.filter((c) => c.folder || !this.isOwnPage(c.path)));
-      return kids.map((c) => (c.folder ? { ...c, children: shape(c), shownIn: n.path } : { ...c, shownIn: n.path }));
-    };
-    const tree = { ...folderTree(entries, root), path: root };
-    tree.children = shape(tree);
+    const tree = this.subjectsTree(entries, root, { list: true, showHidden });
     const redraw = () => this.drawSubjects(el, view);
-    const save = () => { this.saveData(this.settings).catch(() => {}); redraw(); };
+    const save = () => { this.saveData(this.settings).catch(() => {}); redraw(); this.scheduleSubjects(); };
     const active = app.workspace.getActiveFile && app.workspace.getActiveFile();
     const old = el.querySelector('.nav-files-container');
     const scroll = old ? old.scrollTop : 0;
@@ -4870,7 +4881,7 @@ module.exports = class LinedPaperPages extends Plugin {
           const arrow = icon(mk(self, 'tree-item-icon collapse-icon nav-folder-collapse-indicator' + (shut ? ' is-collapsed' : '')), 'right-triangle');
           // (the colour chosen for this folder's arrow: Arrow colour on its menu)
           const col = (this.settings._arrowColours || {})[c.path];
-          if (col) { arrow.classList.add('lp-arrow'); arrow.style.setProperty('--lp-arrow', col); }
+          if (col) { arrow.classList.add('lp-arrow'); arrow.dataset.own = '1'; arrow.style.setProperty('--lp-arrow', col); }
         }
         mk(self, 'tree-item-inner ' + (c.folder ? 'nav-folder-title-content' : 'nav-file-title-content'), c.name);
         if (c.ext && c.ext !== 'md') mk(self, 'nav-file-tag', c.ext);
@@ -4889,7 +4900,35 @@ module.exports = class LinedPaperPages extends Plugin {
       }
     };
     draw(mk(box), tree);
+    this.shadeChildren(box);
     box.scrollTop = scroll;
+  }
+  // A folder's folders in its colour, a little darker at each level down: the theme's colour for it
+  // (AnuPpuccin's rainbow folders: its --rainbow-folder-color) and the colour of its arrow. A colour
+  // chosen for a folder inside starts again from that one.
+  shadeChildren(box) {
+    // (no fading from the theme's own colour to the shade: shown in it at once)
+    box.classList.add('lp-shading');
+    window.setTimeout(() => box.classList.remove('lp-shading'), 600);
+    const rgb = (css) => { const m = /(\d+(?:\.\d+)?)\D+(\d+(?:\.\d+)?)\D+(\d+(?:\.\d+)?)/.exec(css || ''); return m ? [+m[1], +m[2], +m[3]] : null; };
+    const darker = (c, d) => c.map((x) => Math.round(x * Math.pow(0.86, d)));
+    // (rain: the theme's colour, rd its level; arrow: the arrow's colour, ad its level)
+    const walk = (folder, rain, rd, arrow, ad) => {
+      for (const child of folder.querySelectorAll(':scope > .nav-folder-children > .nav-folder')) {
+        const a = child.querySelector(':scope > .nav-folder-title > .nav-folder-collapse-indicator');
+        if (rain) child.style.setProperty('--rainbow-folder-color', darker(rain, rd).join(', '));
+        let ar = arrow, an = ad + 1;
+        if (a && a.dataset.own) { ar = rgb(getComputedStyle(a).color); an = 1; }
+        else if (a && arrow) { a.classList.add('lp-arrow'); a.style.setProperty('--lp-arrow', `rgb(${darker(arrow, ad).join(', ')})`); }
+        walk(child, rain, rd + 1, ar, an);
+      }
+    };
+    for (const top of box.querySelectorAll(':scope > div > .nav-folder')) {
+      const a = top.querySelector(':scope > .nav-folder-title > .nav-folder-collapse-indicator');
+      const rain = rgb(getComputedStyle(top).getPropertyValue('--rainbow-folder-color'));
+      const arrow = a && a.dataset.own ? rgb(getComputedStyle(a).color) : null;
+      walk(top, rain, 1, arrow, 1);
+    }
   }
   // The example note an earlier version's study vault made (Subjects/Example): taken away, to the
   // trash, if it is still as it was made (a note you changed is yours, and stays).
