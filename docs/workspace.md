@@ -47,6 +47,11 @@ Attachments/              pictures you paste
 - **Only one folder of a subject**: with English → Sem 1, Sem 2, right-click Sem 1, **Show only Sem 1
   in English**: English then lists Sem 1's units in its place (Unit 1, Unit 2). Right-click English
   (or a unit), **Show all of English** to list everything again.
+- **One semester at a time**: with a folder for each semester in a subject (English/Sem 1/Unit 1),
+  choose what is shown at the top of the master page (Show: All · Sem 1 · Sem 2), with its *show*
+  property, or in *Settings → Subjects → Show only*. With Sem 1: in Subjects each subject lists its
+  Sem 1 units straight under it (no Sem folders), and the master page is each subject with its units.
+  "Sem 1", "Semester 1" and "sem1" are the same; a subject with no semester folders shows as it is.
 - The contents pages are listed first: the master at the top, each subject's at the top of it.
 - **Titles**: keep the folders short (Unit 1, Unit 2 …) and give each a title (*Born a Crime*): the
   contents pages and the canvas then say *Unit 1 - Born a Crime*. Give it with **Title** on the

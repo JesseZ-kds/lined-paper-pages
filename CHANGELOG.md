@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.47.0] - 2026-12-10
+
+### Added
+- **One semester at a time.** With a folder for each semester in a subject (English/Sem 1/Unit 1),
+  choose Sem 1 (or Sem 2, Term 1 …): in Subjects each subject then lists that semester's units
+  straight under it, without the semester's folder, and the master page is only each subject with
+  its units. Switch it at the top of the master page (Show: All · Sem 1 · Sem 2, links), with the
+  master page's `show` property, or in Settings → Subjects → Show only. "Sem 1", "Semester 1" and
+  "sem1" are the same semester; a subject without semester folders shows as it is.
+- **A Subjects section in the settings**: the folder of your subjects, Show only, and the contents
+  pages (moved from Definitions, quotes and diagrams).
+
 ## [1.46.0] - 2026-12-10
 
 ### Added

@@ -561,3 +561,63 @@ test('a contents page edited by you: a unit\'s heading, or a subject\'s name in 
     await context.close();
   }
 });
+
+test('a semester shown (Sem 1): each subject its units only, without the semester\'s folder, in Subjects and on the master page; switched on the master page, by its links or its property, or in Settings', async () => {
+  const { page, context } = await openReading({ name: 'sems', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
+  try {
+    await page.evaluate(FAKES);
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin;
+      const { vault } = window.makeVault(plugin, {
+        'Subjects/English/Sem 1/Unit 1/Chapter 1.md': '# a', 'Subjects/English/Sem 1/Unit 2/Poem.md': '# b', 'Subjects/English/Sem 2/Unit 3/Play.md': '# c',
+        'Subjects/History/Semester 1/Unit 1/Berlin.md': '# d', 'Subjects/Maths/Unit 1/Algebra.md': '# e', 'Subjects/Maths/Unit 2/Geometry.md': '# f',
+      });
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      plugin.app.workspace.getLeavesOfType = (t) => (t === 'lp-subjects' ? [{ view: { draw: () => plugin.drawSubjects(host, {}) } }] : []);
+      const list = (p) => { const t = host.querySelector(`.nav-folder-title[data-path="${p}"]`); return [...t.parentElement.querySelector(':scope > .nav-folder-children').children].slice(1).map((c) => c.querySelector('.tree-item-inner').textContent); };
+      const top = () => vault.files['Subjects/Subjects.md'].text;
+      const out = {};
+      await plugin.writeSubjectContents();
+      plugin.drawSubjects(host, {});
+      out.all = [top().split('\n').slice(0, 5), list('Subjects/English')];
+      await plugin.setSubjectsShow('Sem 1');
+      out.sem1 = [top(), list('Subjects/English'), list('Subjects/History'), list('Subjects/Maths')];
+      // the master's property typed: Sem 2
+      vault.files['Subjects/Subjects.md'].text = top().replace('show: Sem 1', 'show: Sem 2');
+      await plugin.pageEdited('Subjects/Subjects.md');
+      out.sem2 = [plugin.settings['subjects-show'], list('Subjects/English'), top().split('\n').filter((l) => /^(##|-|\*)/.test(l))];
+      // All again (a link on the master page: Show: All)
+      await plugin.setSubjectsShow('All');
+      out.back = [plugin.settings['subjects-show'], list('Subjects/English'), /\| Subject \|/.test(top())];
+      return out;
+    });
+    assert.deepEqual(r.all[0], ['---', 'format: contents', 'show: All', '---', 'Show: **All** · [Sem 1](obsidian://lined-paper-subjects?show=Sem%201) · [Sem 2](obsidian://lined-paper-subjects?show=Sem%202)'], 'the switch at the top of the master page');
+    assert.deepEqual(r.all[1], ['English', 'Sem 1', 'Sem 2']);
+    assert.equal(r.sem1[0], `---
+format: contents
+show: Sem 1
+---
+Show: [All](obsidian://lined-paper-subjects?show=) · **Sem 1** · [Sem 2](obsidian://lined-paper-subjects?show=Sem%202)
+
+## [[Subjects/English/English|English]]
+
+- Unit 1
+- Unit 2
+
+## [[Subjects/History/History|History]]
+
+- Unit 1
+
+## [[Subjects/Maths/Maths|Maths]]
+
+- Unit 1
+- Unit 2
+`, 'only each subject and its units');
+    assert.deepEqual(r.sem1.slice(1), [['English', 'Unit 1', 'Unit 2'], ['History', 'Unit 1'], ['Maths', 'Unit 1', 'Unit 2']], 'Subjects: the semester\'s units, no semester folders (Semester 1 is Sem 1; a subject without semesters as it is)');
+    assert.deepEqual(r.sem2.slice(0, 2), ['Sem 2', ['English', 'Unit 3']], 'the master\'s property switches it');
+    assert.deepEqual(r.back, [undefined, ['English', 'Sem 1', 'Sem 2'], true], 'All: everything again');
+  } finally {
+    await context.close();
+  }
+});

@@ -160,11 +160,15 @@ const SETTINGS = [
   { key: 'tb-fade', type: 'toggle', cls: 'lp-tb-solid', invert: true, def: true, name: 'Toolbar: faded until you point at it', desc: 'Off: always fully shown.' },
   { key: 'revise-button', type: 'toggle', cls: 'lp-no-revise', invert: true, def: true, name: 'The "Add a revised …" button', desc: 'Under a definition\'s or quote\'s last version. (Insert: revised version, Alt + R, works either way.)' },
 
-  { section: 'Definitions, quotes and diagrams', desc: 'Definitions and quotes each get a page of their own (a note), embedded where you use them: Insert: definition / quote. Embedded blocks (![[Note#^id]]) all start on their line, and the writing after them on the next.' },
+  { section: 'Subjects', desc: 'Paper: subjects (the bookshelf icon): everything in your subjects folder, beside the files; a contents page in each subject, the master over them, and the canvas.' },
+  { key: 'subjects-folder', type: 'path', def: 'Subjects', name: 'Folder of your subjects',
+    desc: 'A folder for each subject in it, a folder for each topic or unit in those (a folder for each semester first, if you like: English/Sem 1/Unit 1).' },
+  { key: 'subjects-show', type: 'path', def: '', name: 'Show only',
+    desc: 'A semester (Sem 1, Sem 2, Term 1 …): each subject then shows only that semester\'s units, without the semester\'s folder, in Subjects and on the master page. Empty: everything. Also on the master page: Show: All · Sem 1 · Sem 2.' },
   { key: 'contents-pages', type: 'toggle', cls: 'lp-no-contents-pages', invert: true, def: true, name: 'Contents pages for subjects',
     desc: 'A contents page in each subject (Subjects/English/English: its topics, their notes in date order, how many questions) and a master page over them (Subjects/Subjects), kept up to date as you add, move and write notes.' },
-  { key: 'subjects-folder', type: 'path', def: 'Subjects', name: 'Folder of your subjects',
-    desc: 'A folder for each subject in it, a folder for each topic in those. Paper: subjects (the bookshelf icon) shows everything in it, beside the files.' },
+
+  { section: 'Definitions, quotes and diagrams', desc: 'Definitions and quotes each get a page of their own (a note), embedded where you use them: Insert: definition / quote. Embedded blocks (![[Note#^id]]) all start on their line, and the writing after them on the next.' },
   { key: 'def-folder', type: 'path', def: 'Definitions', name: 'Folder for definitions',
     desc: 'Where Insert: definition makes the definition\'s page. Made if it is not there.' },
   { key: 'quote-folder', type: 'path', def: 'Quotes', name: 'Folder for quotes',
@@ -2743,6 +2747,9 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.47.0': [
+    ['Semesters', 'show only Sem 1 (or Sem 2 …): each subject\'s units straight under it, in Subjects and on the master page. Switch at the top of the master page, or Settings → Subjects.'],
+  ],
   '1.46.0': [
     ['Subjects', 'hide any file or folder (the eye shows them again); show only one folder of a subject (English: only Sem 1\'s units); the contents pages listed first.'],
     ['Contents pages', 'type a unit\'s heading (or a subject\'s name in the master) and that folder takes it as its title, everywhere.'],
@@ -3425,9 +3432,24 @@ function subjectContentsPage(s) {
   return out.join('\n').replace(/\n+$/, '\n');
 }
 // the master page: every subject (a row each), and the notes written last
-function subjectsMasterPage(subjects, recent, canvas, file = 'Subjects') {
-  const out = ['---', `format: ${OWN_PAGE}`, '---', ...(file !== 'Subjects' ? ['# Subjects', ''] : []),
-    [canvas ? wikilink(canvas, 'Subjects canvas') : '', plural(subjects.length, 'subject'), plural(subjects.reduce((n, s) => n + s.notes, 0), 'note')].filter(Boolean).join(' · '), ''];
+// A folder for a part of the year in a subject: Sem 1, Semester 2, Term 3, Trimester 1.
+const PERIOD_RE = /^(sem(ester)?|term|trimester)\s*\d+/i;
+// ("Sem 1", "Semester 1" and "sem1" are the same semester)
+const periodKey = (a) => String(a).trim().toLowerCase().replace(/^semester/, 'sem').replace(/\s+/g, '');
+const samePeriod = (a, b) => periodKey(a) === periodKey(b);
+// The master page. show: the semester shown ('' all); periods: the semesters there are (for the
+// switch at its top: Show: All · Sem 1 · Sem 2, each a link that switches to it).
+function subjectsMasterPage(subjects, recent, canvas, file = 'Subjects', show = '', periods = []) {
+  const link = (t) => `[${t || 'All'}](obsidian://lined-paper-subjects?show=${encodeURIComponent(t)})`;
+  const switcher = periods.length ? 'Show: ' + ['', ...periods].map((t) => (samePeriod(t, show) ? `**${t || 'All'}**` : link(t))).join(' · ') : '';
+  const out = ['---', `format: ${OWN_PAGE}`, ...(periods.length ? [`show: ${show || 'All'}`] : []), '---', ...(file !== 'Subjects' ? ['# Subjects', ''] : []), ...(switcher ? [switcher, ''] : [])];
+  if (show) {
+    // (one semester: each subject, its units in it)
+    for (const s of subjects) out.push(`## ${wikilink(s.page, s.name)}`, '', s.units.length ? s.units.map((u) => `- ${u}`).join('\n') : '*Nothing in ' + show + '*', '');
+    if (!subjects.length) out.push('*No subjects yet: a folder in this folder for each one.*', '');
+    return out.join('\n').replace(/\n+$/, '\n');
+  }
+  out.push([canvas ? wikilink(canvas, 'Subjects canvas') : '', plural(subjects.length, 'subject'), plural(subjects.reduce((n, s) => n + s.notes, 0), 'note')].filter(Boolean).join(' · '), '');
   if (subjects.length) {
     out.push('| Subject | Topics | Notes | Questions | Last written |', '| --- | --- | --- | --- | --- |');
     for (const s of subjects) out.push(`| ${wikilink(s.page, s.name, true)} | ${s.topics.length} | ${s.notes} | ${s.cues} | ${s.last || ''} |`);
@@ -3574,6 +3596,8 @@ module.exports = class LinedPaperPages extends Plugin {
     if (this.registerMarkdownCodeBlockProcessor) this.registerMarkdownCodeBlockProcessor('cuecards', (src, el, ctx) => this.renderCueBlock(src, el, ctx && ctx.sourcePath));
     if (this.registerView && ItemView) this.registerView('lp-cue-cards', (leaf) => new CueCardsView(leaf, this));
     if (this.registerView && ItemView) this.registerView('lp-subjects', (leaf) => new SubjectsView(leaf, this));
+    // (the master page's switch: Show: All · Sem 1 · Sem 2, links to obsidian://lined-paper-subjects?show=…)
+    if (this.registerObsidianProtocolHandler) this.registerObsidianProtocolHandler('lined-paper-subjects', (p) => { this.setSubjectsShow(p.show || '').catch(() => {}); });
     const panel = (follow = false) => { window.clearTimeout(this._panelT); this._panelT = window.setTimeout(() => this.refreshCardPanel(follow).catch(() => {}), 500); };
     this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => { const v = leaf && leaf.view; if (v && v.file && v.getViewType && v.getViewType() === 'markdown') { this.cardSource = v.file; panel(); } }));
     if (this.app.workspace.on) this.registerEvent(this.app.workspace.on('editor-change', (ed, info) => { if (info && info.file && info.file === this.cardSource) panel(true); }));
@@ -4428,10 +4452,24 @@ module.exports = class LinedPaperPages extends Plugin {
     window.clearTimeout(this._pageEditT);
     this._pageEditT = window.setTimeout(() => this.pageEdited(path).catch(() => {}), 3000);
   }
+  // the semester shown ('' everything): Settings → Subjects → Show only, the master's switch
+  subjectsShow() { return String(this.settings['subjects-show'] || '').trim().replace(/^all$/i, ''); }
+  async setSubjectsShow(t) {
+    t = String(t || '').trim().replace(/^all$/i, '');
+    if (t === this.subjectsShow()) return false;
+    if (t) this.settings['subjects-show'] = t; else delete this.settings['subjects-show'];
+    await this.saveData(this.settings);
+    for (const leaf of this.app.workspace.getLeavesOfType('lp-subjects')) if (leaf.view && leaf.view.draw) leaf.view.draw();
+    if (this.settings['contents-pages'] !== false) await this.writeSubjectContents().catch(() => {});
+    return true;
+  }
   async pageEdited(path) {
     const map = (this.settings._pages || {})[path], f = this.app.vault.getAbstractFileByPath(path);
     if (!map || !f) return false;
     const text = await this.app.vault.read(f);
+    // (the master's "show" property typed: the semester shown)
+    const shown = map.subjects && /^---\n[\s\S]*?^show:\s*(.*?)\s*$[\s\S]*?^---/m.exec(text);
+    if (shown && await this.setSubjectsShow(shown[1].replace(/^["']|["']$/g, ''))) return true;
     const titles = this.settings._folderTitles || (this.settings._folderTitles = {});
     let named = false;
     const take = (folder, typed) => {
@@ -4466,7 +4504,7 @@ module.exports = class LinedPaperPages extends Plugin {
     const subjects = tree.children.filter((s) => s.folder);
     const masterPath = this.ownPagePath(root, root ? root.replace(/^.*\//, '') : 'Subjects');
     const canvasPath = this.subjectsCanvasPath(entries);
-    const recent = [], label = (n) => this.folderLabel(n), pages = {};
+    const recent = [], label = (n) => this.folderLabel(n), pages = {}, periods = [], show = this.subjectsShow();
     const write = async (path, text) => {
       const f = v.getAbstractFileByPath(path);
       if (!f) await v.create(path, text);
@@ -4506,12 +4544,17 @@ module.exports = class LinedPaperPages extends Plugin {
       pages[page] = { subject: s.path, topics: s.children.filter((c) => c.folder).map((c) => c.path) };
       const all = [...topics.flatMap((t) => t.notes), ...loose.notes];
       const last = all.reduce((m, n) => Math.max(m, n.mtime || 0), 0);
-      rows.push({ name: label(s), page, topics, notes: all.length, cues: all.reduce((n, x) => n + x.cues, 0), last: last ? dayString(new Date(last)) : '' });
+      // (the units of the semester shown: in its folder, or the subject's own if it has no semesters)
+      const sems = s.children.filter((c) => c.folder && PERIOD_RE.test(c.name));
+      sems.forEach((c) => { if (!periods.some((p) => samePeriod(p, c.name))) periods.push(c.name); });
+      const sem = show && sems.find((c) => samePeriod(c.name, show));
+      const units = (sem ? sem.children : sems.length ? [] : s.children).filter((c) => c.folder && !PERIOD_RE.test(c.name)).map(label);
+      rows.push({ name: label(s), page, topics, units, notes: all.length, cues: all.reduce((n, x) => n + x.cues, 0), last: last ? dayString(new Date(last)) : '' });
     }
     recent.sort((a, b) => b.mtime - a.mtime);
     pages[masterPath] = { subjects: subjects.map((x) => x.path) };
     this.settings._pages = pages;
-    await write(masterPath, subjectsMasterPage(rows, recent.filter((n) => n.mtime).slice(0, 10), v.getAbstractFileByPath(canvasPath) ? canvasPath : '', masterPath.replace(/^.*\//, '').replace(/\.md$/, '')));
+    await write(masterPath, subjectsMasterPage(rows, recent.filter((n) => n.mtime).slice(0, 10), v.getAbstractFileByPath(canvasPath) ? canvasPath : '', masterPath.replace(/^.*\//, '').replace(/\.md$/, ''), show, periods.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))));
     return masterPath;
   }
   // everything kept up to date: a little after a change in the subjects (a note, a folder, a
@@ -4751,8 +4794,12 @@ module.exports = class LinedPaperPages extends Plugin {
     // show only one of its folders (English: only Sem 1) lists that folder's things in its place;
     // the contents pages first, before the folders and the rest.
     const parentOf = (p) => p.replace(/\/[^/]*$/, '');
+    const show = this.subjectsShow();
     const shape = (n) => {
       let kids = n.children;
+      // (a subject with semesters, one shown: that one's units, the others left out)
+      const sem = show && n.depth === 0 && !only[n.path] && kids.some((c) => c.folder && PERIOD_RE.test(c.name)) ? kids.find((c) => c.folder && samePeriod(c.name, show)) || { children: [] } : null;
+      if (sem) kids = kids.filter((c) => !(c.folder && PERIOD_RE.test(c.name))).concat(sem.children);
       const one = only[n.path] && kids.find((c) => c.folder && c.path === only[n.path]);
       if (one) kids = kids.filter((c) => !c.folder && this.isOwnPage(c.path)).concat(one.children);
       kids = kids.filter((c) => showHidden || !hidden.has(c.path));
