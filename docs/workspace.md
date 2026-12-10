@@ -42,9 +42,16 @@ Attachments/              pictures you paste
   Obsidian's own menu, and on a folder **New note** (a Cornell note from your template), **New
   folder**, **Title** and **Arrow colour** (its > in one of the theme's colours, or any colour; *The
   theme's colour* puts it back).
+- **Hide** anything from the list: right-click it, **Hide from Subjects**. The eye at the top shows
+  what is hidden again (faded); right-click it, **Show here again**.
+- **Only one folder of a subject**: with English → Sem 1, Sem 2, right-click Sem 1, **Show only Sem 1
+  in English**: English then lists Sem 1's units in its place (Unit 1, Unit 2). Right-click English
+  (or a unit), **Show all of English** to list everything again.
+- The contents pages are listed first: the master at the top, each subject's at the top of it.
 - **Titles**: keep the folders short (Unit 1, Unit 2 …) and give each a title (*Born a Crime*): the
   contents pages and the canvas then say *Unit 1 - Born a Crime*. Give it with **Title** on the
-  folder's menu, or on the canvas: type the card's heading (or a subject page's name) as *Unit 1 -
+  folder's menu, on a subject's contents page (type a unit's heading; or a subject's name in the
+  master's table), or on the canvas: type the card's heading (or a subject page's name) as *Unit 1 -
   Born a Crime*, *Unit 1: Born a Crime* or just *Born a Crime*. Typing only *Unit 1* takes it off.
 - **Canvas** (the button at the top): `Subjects.canvas`, a page for each subject with a card of
   links for each topic. It is made again from the folders each time you open it from here; cards and

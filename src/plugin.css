@@ -956,3 +956,5 @@ body:not(.lp-tb-at-br, .lp-tb-at-bl) .lp-toolbar { bottom: auto !important; }
 .lp-arrow-colours { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
 .lp-arrow-swatch { width: 28px; height: 28px; padding: 0 !important; border-radius: 50% !important; background: var(--lp-arrow) !important; box-shadow: none !important; border: 2px solid transparent !important; cursor: pointer; }
 .lp-arrow-swatch.is-chosen { border-color: var(--text-normal) !important; }
+/* a file or folder hidden from Subjects, while "Show hidden" is on */
+.lp-subjects .lp-hidden > .tree-item-self { opacity: 0.45; }

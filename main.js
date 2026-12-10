@@ -2743,6 +2743,10 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.46.0': [
+    ['Subjects', 'hide any file or folder (the eye shows them again); show only one folder of a subject (English: only Sem 1\'s units); the contents pages listed first.'],
+    ['Contents pages', 'type a unit\'s heading (or a subject\'s name in the master) and that folder takes it as its title, everywhere.'],
+  ],
   '1.45.0': [
     ['Titles', 'a folder called Unit 1 shown as "Unit 1 - Born a Crime" on the contents pages and the canvas: Title on its menu, or type it on the canvas.'],
     ['Tidier', 'empty folders stay closed in Subjects; contents pages list every unit, and no longer repeat their name.'],
@@ -4410,9 +4414,47 @@ module.exports = class LinedPaperPages extends Plugin {
     return !!(fm && (fm.format === OWN_PAGE || fm.format === 'index'));
   }
   // where a page of the plugin's goes: the name asked for, or "… contents" when a note of yours has it
+  // (a contents page already there, renamed or not, is the one: never a second)
   ownPagePath(dir, name) {
+    const there = this.app.vault.getMarkdownFiles().find((f) => (f.parent ? f.parent.path : '').replace(/^\/$/, '') === dir && ((this.app.metadataCache.getFileCache(f) || {}).frontmatter || {}).format === OWN_PAGE);
+    if (there) return there.path;
     const p = (dir ? dir + '/' : '') + name + '.md';
     return !this.app.vault.getAbstractFileByPath(p) || this.isOwnPage(p) ? p : (dir ? dir + '/' : '') + name + ' contents.md';
+  }
+  // A contents page changed by you: a topic's heading ("## Unit 1 - Born a Crime"), or a subject's name
+  // in the master's table, typed differently is that folder's title, and everything follows. (A few
+  // seconds after you stop typing, so the page is not written under your cursor.)
+  schedulePageEdit(path) {
+    window.clearTimeout(this._pageEditT);
+    this._pageEditT = window.setTimeout(() => this.pageEdited(path).catch(() => {}), 3000);
+  }
+  async pageEdited(path) {
+    const map = (this.settings._pages || {})[path], f = this.app.vault.getAbstractFileByPath(path);
+    if (!map || !f) return false;
+    const text = await this.app.vault.read(f);
+    const titles = this.settings._folderTitles || (this.settings._folderTitles = {});
+    let named = false;
+    const take = (folder, typed) => {
+      const name = folder.replace(/^.*\//, ''), t = titleFrom(name, typed);
+      if (String(typed).trim() === titled(name, titles[folder]) || (t || '') === (titles[folder] || '')) return;
+      if (t) titles[folder] = t; else delete titles[folder];
+      named = true;
+    };
+    if (map.topics) {
+      // (the topics' headings, in order: the first ones on the page)
+      const heads = [...text.matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1]).slice(0, map.topics.length);
+      if (heads.length === map.topics.length) map.topics.forEach((p, i) => take(p, heads[i]));
+      const h1 = /^#\s+(.+?)\s*$/m.exec(text);
+      if (h1) take(map.subject, h1[1]);
+    } else if (map.subjects) {
+      // (the master's table: a row for each subject, its name the link's text)
+      const rows = [...text.matchAll(/^\|\s*\[\[[^\]|]*?\\?\|([^\]]*)\]\]\s*\|/gm)].map((m) => m[1]);
+      if (rows.length === map.subjects.length) map.subjects.forEach((p, i) => take(p, rows[i]));
+    }
+    if (!named) return false;
+    await this.saveData(this.settings);
+    this.scheduleSubjects();
+    return true;
   }
   // Every subject's contents page and the master page, written where they differ (Settings: Contents
   // pages for subjects). The notes are listed by topic, in date order (the date in their properties
@@ -4424,7 +4466,7 @@ module.exports = class LinedPaperPages extends Plugin {
     const subjects = tree.children.filter((s) => s.folder);
     const masterPath = this.ownPagePath(root, root ? root.replace(/^.*\//, '') : 'Subjects');
     const canvasPath = this.subjectsCanvasPath(entries);
-    const recent = [], label = (n) => this.folderLabel(n);
+    const recent = [], label = (n) => this.folderLabel(n), pages = {};
     const write = async (path, text) => {
       const f = v.getAbstractFileByPath(path);
       if (!f) await v.create(path, text);
@@ -4461,11 +4503,14 @@ module.exports = class LinedPaperPages extends Plugin {
       for (const c of s.children.filter((x) => !x.folder)) { if (c.ext === 'md') loose.notes.push(await note(c, '')); else loose.files.push(c); }
       order(loose);
       await write(page, subjectContentsPage({ name: label(s), file: page.replace(/^.*\//, '').replace(/\.md$/, ''), master: masterPath, topics, loose }));
+      pages[page] = { subject: s.path, topics: s.children.filter((c) => c.folder).map((c) => c.path) };
       const all = [...topics.flatMap((t) => t.notes), ...loose.notes];
       const last = all.reduce((m, n) => Math.max(m, n.mtime || 0), 0);
       rows.push({ name: label(s), page, topics, notes: all.length, cues: all.reduce((n, x) => n + x.cues, 0), last: last ? dayString(new Date(last)) : '' });
     }
     recent.sort((a, b) => b.mtime - a.mtime);
+    pages[masterPath] = { subjects: subjects.map((x) => x.path) };
+    this.settings._pages = pages;
     await write(masterPath, subjectsMasterPage(rows, recent.filter((n) => n.mtime).slice(0, 10), v.getAbstractFileByPath(canvasPath) ? canvasPath : '', masterPath.replace(/^.*\//, '').replace(/\.md$/, '')));
     return masterPath;
   }
@@ -4475,7 +4520,7 @@ module.exports = class LinedPaperPages extends Plugin {
     if (path !== undefined) {
       const root = this.subjectsRoot();
       if (root && !(path === root || path.startsWith(root + '/'))) return;
-      if (path && /\.md$/.test(path) && this.isOwnPage(path)) return;
+      if (path && /\.md$/.test(path) && this.isOwnPage(path)) { if ((this.settings._pages || {})[path]) this.schedulePageEdit(path); return; }
     }
     window.clearTimeout(this._subjectsT);
     this._subjectsT = window.setTimeout(async () => {
@@ -4657,6 +4702,10 @@ module.exports = class LinedPaperPages extends Plugin {
       if (!all) continue;
       for (const p of Object.keys(all)) if (p === oldPath || p.startsWith(oldPath + '/')) { all[file.path + p.slice(oldPath.length)] = all[p]; delete all[p]; moved = true; }
     }
+    // (what is hidden, and which folder a folder shows only, by path too)
+    const re = (p) => (p === oldPath || p.startsWith(oldPath + '/') ? file.path + p.slice(oldPath.length) : p);
+    if (this.settings._hidden) { const h = this.settings._hidden.map(re); if (h.join('\n') !== this.settings._hidden.join('\n')) { this.settings._hidden = h; moved = true; } }
+    if (this.settings._only) { const o = {}; for (const [k, x] of Object.entries(this.settings._only)) o[re(k)] = re(x); if (JSON.stringify(o) !== JSON.stringify(this.settings._only)) { this.settings._only = o; moved = true; } }
     if (moved) this.saveData(this.settings).catch(() => {});
   }
   // a box asking for a new folder's name, made in `parent`
@@ -4696,8 +4745,24 @@ module.exports = class LinedPaperPages extends Plugin {
     const icon = (e, name) => { try { if (OB.setIcon) OB.setIcon(e, name); } catch (err) { /* */ } return e; };
     const closed = this._sjClosed || (this._sjClosed = new Set());
     const entries = this.vaultEntries(), root = this.subjectsRoot(entries);
-    const tree = folderTree(entries, root);
+    const hidden = new Set(this.settings._hidden || []), only = this.settings._only || {};
+    const showHidden = !!this._sjShowHidden;
+    // What is listed: what you hid left out (shown faded while "Show hidden" is on); a folder set to
+    // show only one of its folders (English: only Sem 1) lists that folder's things in its place;
+    // the contents pages first, before the folders and the rest.
+    const parentOf = (p) => p.replace(/\/[^/]*$/, '');
+    const shape = (n) => {
+      let kids = n.children;
+      const one = only[n.path] && kids.find((c) => c.folder && c.path === only[n.path]);
+      if (one) kids = kids.filter((c) => !c.folder && this.isOwnPage(c.path)).concat(one.children);
+      kids = kids.filter((c) => showHidden || !hidden.has(c.path));
+      kids = kids.filter((c) => !c.folder && this.isOwnPage(c.path)).concat(kids.filter((c) => c.folder || !this.isOwnPage(c.path)));
+      return kids.map((c) => (c.folder ? { ...c, children: shape(c), shownIn: n.path } : { ...c, shownIn: n.path }));
+    };
+    const tree = { ...folderTree(entries, root), path: root };
+    tree.children = shape(tree);
     const redraw = () => this.drawSubjects(el, view);
+    const save = () => { this.saveData(this.settings).catch(() => {}); redraw(); };
     const active = app.workspace.getActiveFile && app.workspace.getActiveFile();
     const old = el.querySelector('.nav-files-container');
     const scroll = old ? old.scrollTop : 0;
@@ -4713,6 +4778,7 @@ module.exports = class LinedPaperPages extends Plugin {
     (function walk(n) { for (const c of n.children) if (c.folder) { all.push(c.path); walk(c); } })(tree);
     const open = all.some((p) => !closed.has(p));
     button(open ? 'chevrons-down-up' : 'chevrons-up-down', open ? 'Collapse all' : 'Expand all', () => { if (open) all.forEach((p) => closed.add(p)); else closed.clear(); redraw(); });
+    if (hidden.size) button(showHidden ? 'eye-off' : 'eye', showHidden ? 'Leave out what is hidden' : `Show hidden (${hidden.size})`, () => { this._sjShowHidden = !showHidden; redraw(); });
     const box = mk(el, 'nav-files-container node-insert-event');
     if (!tree.children.length) {
       mk(box, 'pane-empty', `No subjects yet: New subject (above) makes a folder in "${into}" for one (${FIRST_SUBJECTS} …), and a folder in it for each topic.`);
@@ -4730,8 +4796,16 @@ module.exports = class LinedPaperPages extends Plugin {
         m.addItem((i) => i.setTitle('New folder').setIcon('folder-plus').onClick(() => this.askFolder('New folder in ' + node.name, node.path, redraw)));
         m.addItem((i) => i.setTitle('Title').setIcon('heading').onClick(() => this.askTitle(node, redraw)));
         m.addItem((i) => i.setTitle('Arrow colour').setIcon('palette').onClick(() => this.askArrowColour(node, redraw)));
-        m.addSeparator();
+        const up = parentOf(node.path), upName = up.replace(/^.*\//, '');
+        // (only this folder in the one it is in: English lists Sem 1's units, not Sem 1 and Sem 2)
+        if (node.depth > 0 && node.shownIn === up && only[up] !== node.path) m.addItem((i) => i.setTitle(`Show only ${node.name} in ${upName}`).setIcon('focus').onClick(() => { only[up] = node.path; this.settings._only = only; save(); }));
+        if (only[node.path]) m.addItem((i) => i.setTitle(`Show all of ${node.name}`).setIcon('list').onClick(() => { delete only[node.path]; save(); }));
+        if (node.shownIn !== up && only[node.shownIn]) m.addItem((i) => i.setTitle(`Show all of ${node.shownIn.replace(/^.*\//, '')}`).setIcon('list').onClick(() => { delete only[node.shownIn]; save(); }));
       }
+      // (hidden: not listed here; the eye at the top shows it again)
+      if (hidden.has(node.path)) m.addItem((i) => i.setTitle('Show here again').setIcon('eye').onClick(() => { this.settings._hidden = [...hidden].filter((p) => p !== node.path); save(); }));
+      else m.addItem((i) => i.setTitle('Hide from Subjects').setIcon('eye-off').onClick(() => { this.settings._hidden = [...hidden, node.path]; save(); }));
+      m.addSeparator();
       app.workspace.trigger('file-menu', m, f, 'file-explorer');
       m.showAtMouseEvent(e);
     };
@@ -4741,7 +4815,7 @@ module.exports = class LinedPaperPages extends Plugin {
         // (a folder with nothing in it stays closed: no empty list under an open arrow)
         const empty = c.folder && !c.children.length;
         const shut = c.folder && (empty || closed.has(c.path));
-        const item = mk(parent, 'tree-item ' + (c.folder ? 'nav-folder' : 'nav-file') + (shut ? ' is-collapsed' : ''));
+        const item = mk(parent, 'tree-item ' + (c.folder ? 'nav-folder' : 'nav-file') + (shut ? ' is-collapsed' : '') + (hidden.has(c.path) ? ' lp-hidden' : ''));
         const self = mk(item, 'tree-item-self is-clickable ' + (c.folder ? 'nav-folder-title mod-collapsible' : 'nav-file-title tappable' + (active && active.path === c.path ? ' is-active' : '')));
         self.dataset.path = c.path;
         self.draggable = true;

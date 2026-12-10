@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.46.0] - 2026-12-10
+
+### Added
+- **Hide from Subjects**: right-click a file or folder in Subjects to leave it out of the list. The
+  eye button at the top shows what is hidden again, faded; right-click one, **Show here again**.
+- **Show only one folder of a subject**: right-click a folder (Sem 1) for **Show only Sem 1 in
+  English**: English then lists Sem 1's contents in its place (Unit 1, Unit 2), with its contents page
+  still first. **Show all of English** (on English, or on anything shown in it) lists it all again.
+- What is hidden, and the folder shown only, stay with their folders when renamed or moved.
+- **Edit the contents pages too**: type a unit's heading on a subject's contents page ("## Unit 1 -
+  Born a Crime", or just "Born a Crime"), or a subject's name in the master's table, and that folder
+  takes it as its title; the canvas and every page follow (a few seconds after you stop typing).
+- A contents page you rename is kept and kept up to date (no second one is made).
+
+### Changed
+- **The contents pages are listed first** in Subjects: the master at the top, each subject's at the
+  top of the subject, before its folders and other files. (With AnuPpuccin's rainbow folders, the
+  colours it gives in turn may move along one.)
+
 ## [1.45.0] - 2026-12-09
 
 ### Added

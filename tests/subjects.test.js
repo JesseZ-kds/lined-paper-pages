@@ -311,7 +311,9 @@ test('contents pages: one in each subject (its topics, their notes in date order
       out.canvasOwn = /RS\/RS\||English contents|Subjects\/Subjects\|/.test(canvas.nodes.filter((n) => /-box-/.test(n.id)).map((n) => n.text).join('\n'));
       // what is kept up to date: changes in the subjects folder, not elsewhere or its own pages
       let n = 0; const was = window.setTimeout; window.setTimeout = (f, ms) => { n++; return 0; };
-      plugin.scheduleSubjects('Home.md'); plugin.scheduleSubjects('Subjects/RS/RS.md'); out.ignored = n;
+      let reads = 0; const pe = plugin.schedulePageEdit; plugin.schedulePageEdit = () => { reads++; };
+      plugin.scheduleSubjects('Home.md'); plugin.scheduleSubjects('Subjects/RS/RS.md'); out.ignored = n; out.reads = reads;
+      plugin.schedulePageEdit = pe;
       plugin.scheduleSubjects('Subjects/RS/Plan.md'); plugin.scheduleSubjects(); out.scheduled = n;
       window.setTimeout = was;
       return out;
@@ -362,7 +364,8 @@ format: contents
     assert.ok(r.added, 'a new note: on its subject\'s page and in the master');
     assert.deepEqual(r.canvas, ['# [[Subjects/English/English contents|English]]', '# [[Subjects/RS/RS|RS]]'], 'the canvas titles link the contents pages');
     assert.equal(r.canvasOwn, false, 'the contents pages are not listed as notes');
-    assert.equal(r.ignored, 0, 'not for a change outside the subjects, or to its own pages');
+    assert.equal(r.ignored, 0, 'not made again for a change outside the subjects, or to its own pages');
+    assert.equal(r.reads, 1, 'its own page changed: read for names typed on it');
     assert.equal(r.scheduled, 2, 'for a change in the subjects, or a setting');
   } finally {
     await context.close();
@@ -449,6 +452,111 @@ test('an empty folder stays closed in Subjects; a subject\'s units with no notes
     });
     assert.deepEqual([r.closed, r.arrow, r.children, r.still], [true, true, false, true], 'closed, its arrow closed, no list under it, and a click does not open it onto nothing');
     assert.equal(r.page, '---\nformat: contents\n---\n[[Subjects/Subjects|↑ Subjects]] · 2 topics · 0 notes\n\n## Unit 1\n\n*No notes yet*\n\n## Unit 2\n\n*No notes yet*\n', 'its units listed, no heading repeating the page\'s name');
+  } finally {
+    await context.close();
+  }
+});
+
+test('Subjects: hide a file or folder (and show it again); a folder showing only one of its folders (English: only Sem 1\'s units); the contents pages first', async () => {
+  // (Obsidian's menu, as a list of its items: their titles, and a click on one)
+  const src = SRC.replace('MarkdownView: class {},', `MarkdownView: class {}, Menu: class { constructor() { this.items = []; window.__menu = this; }
+    addItem(f) { const it = { title: '', click: null, setTitle(t) { this.title = t; return this; }, setIcon() { return this; }, onClick(c) { this.click = c; return this; } }; f(it); this.items.push(it); return this; }
+    addSeparator() { return this; } showAtMouseEvent() {} },`);
+  const { page, context } = await openReading({ name: 'hide', cornell: true, blocks: [] }, { theme: 'theme-light', src });
+  try {
+    await page.evaluate(FAKES);
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin;
+      window.makeVault(plugin, {
+        'Subjects/English/Sem 1/Unit 1/Chapter 1.md': '# a', 'Subjects/English/Sem 1/Unit 2/Poem.md': '# b', 'Subjects/English/Sem 2/Unit 3/Play.md': '# c',
+        'Subjects/English/Reading list.md': '# r', 'Subjects/History/Cold War/Berlin.md': '# d',
+      });
+      plugin.app.workspace.trigger = () => {};
+      await plugin.writeSubjectContents();
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      plugin.drawSubjects(host, {});
+      const list = (p) => { const t = host.querySelector(`.nav-folder-title[data-path="${p}"]`); return [...t.parentElement.querySelector(':scope > .nav-folder-children').children].slice(1).map((c) => c.querySelector('.tree-item-inner').textContent); };
+      const menu = (p) => { host.querySelector(`[data-path="${p}"]`).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })); return window.__menu.items; };
+      const pick = (p, title) => menu(p).find((i) => i.title === title).click();
+      const out = {};
+      out.top = [...host.querySelectorAll('.nav-files-container > div > .tree-item')].map((c) => c.querySelector('.tree-item-inner').textContent);
+      out.english = list('Subjects/English');
+      out.menuSem1 = menu('Subjects/English/Sem 1').map((i) => i.title).filter((t) => /Show|Hide/.test(t));
+      pick('Subjects/English/Sem 1', 'Show only Sem 1 in English');
+      out.only = list('Subjects/English');
+      out.menuUnit = menu('Subjects/English/Sem 1/Unit 1').map((i) => i.title).filter((t) => /Show|Hide/.test(t));
+      pick('Subjects/English/Sem 1/Unit 1', 'Hide from Subjects');
+      out.hidden = list('Subjects/English');
+      out.eye = [...host.querySelectorAll('.nav-action-button')].map((b) => b.getAttribute('aria-label')).pop();
+      host.querySelector('.nav-action-button[aria-label="Show hidden (1)"]').click();
+      out.shown = [list('Subjects/English'), !!host.querySelector('.lp-hidden [data-path="Subjects/English/Sem 1/Unit 1"], .lp-hidden > [data-path="Subjects/English/Sem 1/Unit 1"]')];
+      pick('Subjects/English/Sem 1/Unit 1', 'Show here again');
+      pick('Subjects/English', 'Show all of English');
+      out.all = list('Subjects/English');
+      // a file hidden too, and the paths following a rename
+      pick('Subjects/English/Reading list.md', 'Hide from Subjects');
+      plugin.settings._only = { 'Subjects/English': 'Subjects/English/Sem 1' };
+      plugin.renameArrowColours({ path: 'Subjects/Eng' }, 'Subjects/English');
+      out.renamed = [plugin.settings._hidden, plugin.settings._only];
+      return out;
+    });
+    assert.deepEqual(r.top, ['Subjects', 'English', 'History'], 'the master contents page first');
+    assert.deepEqual(r.english, ['English', 'Sem 1', 'Sem 2', 'Reading list'], 'the subject\'s contents page first, then its folders, then the rest');
+    assert.deepEqual(r.menuSem1, ['Show only Sem 1 in English', 'Hide from Subjects']);
+    assert.deepEqual(r.only, ['English', 'Unit 1', 'Unit 2'], 'English with only Sem 1: its units in its place (its contents page still first)');
+    assert.deepEqual(r.menuUnit, ['Show all of English', 'Hide from Subjects']);
+    assert.deepEqual(r.hidden, ['English', 'Unit 2'], 'hidden: not listed');
+    assert.equal(r.eye, 'Show hidden (1)');
+    assert.deepEqual(r.shown, [['English', 'Unit 1', 'Unit 2'], true], 'Show hidden: listed, faded');
+    assert.deepEqual(r.all, ['English', 'Sem 1', 'Sem 2', 'Reading list'], 'shown again, and all of English');
+    assert.deepEqual(r.renamed, [['Subjects/Eng/Reading list.md'], { 'Subjects/Eng': 'Subjects/Eng/Sem 1' }], 'kept when the folder is renamed');
+  } finally {
+    await context.close();
+  }
+});
+
+test('a contents page edited by you: a unit\'s heading, or a subject\'s name in the master\'s table, is that folder\'s title; a renamed contents page is kept (never a second)', async () => {
+  const { page, context } = await openReading({ name: 'edits', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
+  try {
+    await page.evaluate(FAKES);
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin;
+      const { vault } = window.makeVault(plugin, { 'Subjects/Science/Unit 1/Cells.md': '# a', 'Subjects/Science/Unit 2/Forces.md': '# b', 'Subjects/English/Unit 1/Act 1.md': '# c' });
+      let scheduled = 0; plugin.scheduleSubjects = () => { scheduled++; };
+      await plugin.writeSubjectContents();
+      const out = {};
+      // on Subjects/Science/Science: Unit 2's heading typed
+      const sci = 'Subjects/Science/Science.md';
+      vault.files[sci].text = vault.files[sci].text.replace('## Unit 2', '## Unit 2 - Forces and Motion');
+      out.edited = await plugin.pageEdited(sci);
+      out.titles = { ...plugin.settings._folderTitles };
+      out.scheduled = scheduled;
+      out.same = await plugin.pageEdited(sci);
+      // on the master: English's name in the table
+      const top = 'Subjects/Subjects.md';
+      vault.files[top].text = vault.files[top].text.replace('\\|English]]', '\\|English - Year 10]]');
+      await plugin.pageEdited(top);
+      out.titles2 = { ...plugin.settings._folderTitles };
+      await plugin.writeSubjectContents();
+      out.page = vault.files[sci].text.split('\n').filter((l) => /^#/.test(l));
+      out.english = vault.files['Subjects/English/English.md'].text.split('\n')[3];
+      // the Science contents page renamed: kept, written to, no second one
+      const f = vault.files[sci]; delete vault.files[sci]; f.path = 'Subjects/Science/Science Year 10.md'; f.basename = 'Science Year 10'; vault.files[f.path] = f;
+      await plugin.writeSubjectContents();
+      out.files = Object.keys(vault.files).filter((p) => p.startsWith('Subjects/Science/') && p.split('/').length === 3).sort();
+      out.renamedPage = vault.files['Subjects/Science/Science Year 10.md'].text.split('\n')[3];
+      return out;
+    });
+    assert.equal(r.edited, true);
+    assert.deepEqual(r.titles, { 'Subjects/Science/Unit 2': 'Forces and Motion' }, 'a unit\'s heading typed: its title');
+    assert.equal(r.scheduled, 1, 'everything made again');
+    assert.equal(r.same, false, 'nothing more');
+    assert.deepEqual(r.titles2, { 'Subjects/Science/Unit 2': 'Forces and Motion', 'Subjects/English': 'Year 10' }, 'a subject\'s name typed in the master\'s table');
+    assert.deepEqual(r.page, ['## Unit 1', '## Unit 2 - Forces and Motion']);
+    assert.equal(r.english, '# English - Year 10', 'the subject\'s own page says its title');
+    assert.deepEqual(r.files, ['Subjects/Science/Science Year 10.md'], 'the renamed page kept; no second one made');
+    assert.match(r.renamedPage, /^\[\[Subjects\/Subjects\|↑ Subjects\]\]|^# Science/, 'still written');
   } finally {
     await context.close();
   }
