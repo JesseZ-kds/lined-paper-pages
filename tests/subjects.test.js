@@ -327,10 +327,13 @@ format: contents
 
 ## Beginning of Life
 
-- [[Subjects/RS/Beginning of Life/Characters/Sanctity|Sanctity]] · Characters · 2026-11-01
 - [[Subjects/RS/Beginning of Life/2026-11-12 IVF|2026-11-12 IVF]] · 2026-11-12 · 1 question
 - [[Subjects/RS/Beginning of Life/2026-11-19 Abortion|2026-11-19 Abortion]] · 2026-11-19 · 2 questions
 - [[Subjects/RS/Beginning of Life/Timeline.pdf|Timeline]] · PDF
+
+### Characters
+
+- [[Subjects/RS/Beginning of Life/Characters/Sanctity|Sanctity]] · 2026-11-01
 
 ## Not in a topic yet
 
@@ -354,6 +357,7 @@ format: contents
 ## RS
 
 - Beginning of Life (3)
+  - Characters (1)
 
 ## Written last
 
@@ -681,6 +685,54 @@ test('a folder\'s folders in its colour, a little darker at each level down (the
     assert.deepEqual(r.rain, ['200, 100, 50', '172, 86, 43', '148, 74, 37', '172, 86, 43'], 'the subject\'s colour, darker at each level');
     assert.deepEqual(r.arrows, ['rgb(200, 0, 0)', 'rgb(172, 0, 0)', 'rgb(148, 0, 0)'], 'the arrow\'s colour too');
     assert.notEqual(r.history, 'rgb(172, 0, 0)', 'only under the folder it was chosen for');
+  } finally {
+    await context.close();
+  }
+});
+
+test('All shown: a semester\'s units on its subject\'s page (### each, empty ones too), on the master and on the canvas, not "Nothing here yet"; a unit\'s title typed on its heading', async () => {
+  const { page, context } = await openReading({ name: 'units', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
+  try {
+    await page.evaluate(FAKES);
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin;
+      const { vault } = window.makeVault(plugin, { 'Subjects/Science/Sem 1/Unit 2/Cells.md': '# a' });
+      plugin.vaultEntries = () => ['Subjects', 'Subjects/Science', 'Subjects/Science/Sem 1', 'Subjects/Science/Sem 1/Unit 1', 'Subjects/Science/Sem 1/Unit 2', 'Subjects/Science/Sem 2', 'Subjects/Science/Sem 2/Unit 3']
+        .map((path) => ({ path, folder: true })).concat([{ path: 'Subjects/Science/Sem 1/Unit 2/Cells.md', folder: false }]);
+      await plugin.writeSubjectContents();
+      await plugin.openSubjectsCanvas(true);
+      const out = { page: vault.files['Subjects/Science/Science.md'].text, master: vault.files['Subjects/Subjects.md'].text.split('## Science')[1],
+        cards: JSON.parse(vault.files['Subjects/Subjects.canvas'].text).nodes.filter((n) => /-box-/.test(n.id)).map((n) => n.text) };
+      const f = 'Subjects/Science/Science.md';
+      vault.files[f].text = vault.files[f].text.replace('### Unit 1', '### Unit 1 - Biology');
+      await plugin.pageEdited(f);
+      out.title = plugin.settings._folderTitles;
+      return out;
+    });
+    assert.equal(r.page, `---
+format: contents
+---
+[[Subjects/Subjects|↑ Subjects]] · 2 topics · 1 note
+
+## Sem 1
+
+### Unit 1
+
+*No notes yet*
+
+### Unit 2
+
+- [[Subjects/Science/Sem 1/Unit 2/Cells|Cells]]
+
+## Sem 2
+
+### Unit 3
+
+*No notes yet*
+`, 'each semester with its units, empty ones too');
+    assert.equal(r.master, '\n\n- Sem 1 (1)\n  - Unit 1 (0)\n  - Unit 2 (1)\n- Sem 2 (0)\n  - Unit 3 (0)\n', 'the master: the semesters with their units');
+    assert.deepEqual(r.cards, ['## Sem 1\n- **Unit 1**\n- **Unit 2**\n  - [[Subjects/Science/Sem 1/Unit 2/Cells|Cells]]', '## Sem 2\n- **Unit 3**'], 'the canvas: each semester\'s card with its units');
+    assert.deepEqual(r.title, { 'Subjects/Science/Sem 1/Unit 1': 'Biology' }, 'a unit\'s title typed on its heading');
   } finally {
     await context.close();
   }

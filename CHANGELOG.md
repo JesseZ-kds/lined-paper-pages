@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.48.1] - 2026-12-10
+
+### Fixed
+- **With All shown, the canvas and the contents pages showed only "Sem 1" and "Sem 2", each
+  "Nothing here yet"**: a semester's units were only counted by their notes, so units with none yet
+  were left out. Now a topic's folders are listed under it: on a subject's contents page each unit is
+  a heading of its own under its semester ("### Unit 1", with its notes, or "No notes yet"); on the
+  master, each semester with its units under it; on the canvas, each semester's card lists its units,
+  each with its notes. A unit's title can be typed on its heading there too ("### Unit 1 - Biology").
+
 ## [1.48.0] - 2026-12-10
 
 ### Fixed

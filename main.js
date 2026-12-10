@@ -2747,6 +2747,9 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.48.1': [
+    ['Semesters', 'with All shown, each semester\'s units are on the contents pages, the master and the canvas (not "Nothing here yet").'],
+  ],
   '1.48.0': [
     ['In step', 'the contents pages and the canvas show what Subjects shows: the semester, a folder shown only, what is hidden.'],
     ['Colours', 'a folder\'s folders in its colour, a little darker at each level down.'],
@@ -3389,13 +3392,15 @@ function subjectsCanvas(tree, old, colourOf = () => '', pageOf = () => '', label
   const nodes = [];
   tree.children.filter((s) => s.folder).forEach((s, i) => {
     const x = i * (W + GAP), id = 'lp-page-' + i;
-    const boxes = s.children.filter((t) => t.folder).map((t) => [labelOf(t), files(t)]);
+    // (a card's lines: the topic's own notes, then each folder in it, a unit, with its notes under it)
+    const lines = (t) => [...t.children.filter((c) => !c.folder).map(link), ...t.children.filter((c) => c.folder).flatMap((u) => [`- **${labelOf(u)}**`, ...files(u).map((f) => '  ' + link(f))])];
+    const boxes = s.children.filter((t) => t.folder).map((t) => [labelOf(t), lines(t)]);
     const loose = s.children.filter((t) => !t.folder);
-    if (loose.length) boxes.push([boxes.length ? 'Other notes' : 'Notes', loose]);
+    if (loose.length) boxes.push([boxes.length ? 'Other notes' : 'Notes', loose.map(link)]);
     let y = 150;
     const cards = boxes.map(([head, list], k) => {
       const height = 56 + Math.max(1, list.length) * 32;
-      const card = { id: `${id}-box-${k}`, type: 'text', x: x + 40, y, width: W - 80, height, text: `## ${head}\n` + (list.map(link).join('\n') || '*Nothing here yet*') };
+      const card = { id: `${id}-box-${k}`, type: 'text', x: x + 40, y, width: W - 80, height, text: `## ${head}\n` + (list.join('\n') || '*Nothing here yet*') };
       y += height + 24;
       return card;
     });
@@ -3416,19 +3421,23 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // a subject's page. s: { name, path, master (its path), canvas, topics: [{ name, notes, files }],
 // loose: { notes, files } }; a note: { path, name, date, cues, kind }; a file: { path, name, ext }
 function subjectContentsPage(s) {
-  const notes = s.topics.reduce((n, t) => n + t.notes.length, s.loose.notes.length);
-  const cues = [...s.topics.flatMap((t) => t.notes), ...s.loose.notes].reduce((n, x) => n + (x.cues || 0), 0);
+  const every = (t) => [...t.notes, ...(t.subs || []).flatMap(every)];
+  const notes = s.topics.reduce((n, t) => n + every(t).length, s.loose.notes.length);
+  const cues = [...s.topics.flatMap(every), ...s.loose.notes].reduce((n, x) => n + (x.cues || 0), 0);
   // (the heading only when it says more than the page's own name, which Obsidian shows above it)
   const out = ['---', `format: ${OWN_PAGE}`, '---', ...(s.name !== s.file ? [`# ${s.name}`, ''] : []),
     [wikilink(s.master, '↑ Subjects'), s.show || '', s.topics.length ? plural(s.topics.length, 'topic') : '', plural(notes, 'note'), cues ? plural(cues, 'question') : ''].filter(Boolean).join(' · '), ''];
   const kind = { def: 'definition', quote: 'quote', diagram: 'diagram', cards: 'cue cards' };
-  const list = (title, l, always) => {
-    if (!l.notes.length && !l.files.length && !always) return;
-    out.push(`## ${title}`, '');
-    if (!l.notes.length && !l.files.length) out.push('*No notes yet*');
+  const list = (title, l, always, level = '##') => {
+    const subs = l.subs || [];
+    if (!l.notes.length && !l.files.length && !subs.length && !always) return;
+    out.push(`${level} ${title}`, '');
+    if (!l.notes.length && !l.files.length && !subs.length) out.push('*No notes yet*');
     for (const n of l.notes) out.push(`- ${wikilink(n.path, n.name)}` + [n.where ? ` · ${n.where}` : '', n.date ? ` · ${n.date}` : '', n.cues ? ` · ${plural(n.cues, 'question')}` : '', kind[n.kind] ? ` · ${kind[n.kind]}` : ''].join(''));
     for (const f of l.files) out.push(`- ${wikilink(f.path, f.name)} · ${f.ext.toUpperCase()}`);
-    out.push('');
+    if (out[out.length - 1] !== '') out.push('');
+    // (the folders in it, a semester's units: each its own heading, its notes under it)
+    for (const u of subs) list(u.name, u, true, '###');
   };
   for (const t of s.topics) list(t.name, t, true);
   list(s.topics.length ? 'Not in a topic yet' : 'Notes', s.loose);
@@ -3460,7 +3469,8 @@ function subjectsMasterPage(subjects, recent, canvas, file = 'Subjects', show = 
     out.push('');
     for (const s of subjects) {
       if (!s.topics.length) continue;
-      out.push(`## ${s.name}`, '', s.topics.map((t) => `- ${t.name} (${t.notes.length})`).join('\n'), '');
+      const count = (t) => t.notes.length + (t.subs || []).reduce((n, u) => n + u.notes.length, 0);
+      out.push(`## ${s.name}`, '', s.topics.map((t) => [`- ${t.name} (${count(t)})`, ...(t.subs || []).map((u) => `  - ${u.name} (${u.notes.length})`)].join('\n')).join('\n'), '');
     }
   } else out.push('*No subjects yet: a folder in this folder for each one.*', '');
   if (recent.length) out.push('## Written last', '', ...recent.map((n) => `- ${wikilink(n.path, n.name)} · ${n.subject}${n.topic ? ' › ' + n.topic : ''}${n.day ? ' · ' + n.day : ''}`), '');
@@ -4487,6 +4497,9 @@ module.exports = class LinedPaperPages extends Plugin {
       // (the topics' headings, in order: the first ones on the page)
       const heads = [...text.matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1]).slice(0, map.topics.length);
       if (heads.length === map.topics.length) map.topics.forEach((p, i) => take(p, heads[i]));
+      // (the units' headings, "### Unit 1 - Born a Crime", in order)
+      const units = [...text.matchAll(/^###\s+(.+?)\s*$/gm)].map((m) => m[1]);
+      if (map.units && units.length === map.units.length) map.units.forEach((p, i) => take(p, units[i]));
       const h1 = /^#\s+(.+?)\s*$/m.exec(text);
       if (h1) take(map.subject, h1[1]);
     } else if (map.subjects) {
@@ -4544,13 +4557,22 @@ module.exports = class LinedPaperPages extends Plugin {
       };
       const order = (l) => l.notes.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.name.localeCompare(b.name, undefined, { numeric: true }));
       const topics = [];
-      for (const t of s.children.filter((c) => c.folder)) { const g = await gather(t, '', label(t)); order(g); topics.push({ name: label(t), ...g }); }
+      for (const t of s.children.filter((c) => c.folder)) {
+        const direct = { notes: [], files: [] }, subs = [];
+        for (const c of t.children) {
+          if (c.folder) { const g = await gather(c, '', label(t)); order(g); subs.push({ name: label(c), path: c.path, ...g }); }
+          else if (c.ext === 'md') direct.notes.push(await note(c, '', label(t)));
+          else direct.files.push(c);
+        }
+        order(direct);
+        topics.push({ name: label(t), ...direct, subs });
+      }
       const loose = { notes: [], files: [] };
       for (const c of s.children.filter((x) => !x.folder)) { if (c.ext === 'md') loose.notes.push(await note(c, '')); else loose.files.push(c); }
       order(loose);
       await write(page, subjectContentsPage({ name: label(s), file: page.replace(/^.*\//, '').replace(/\.md$/, ''), master: masterPath, topics, loose, show }));
-      pages[page] = { subject: s.path, topics: s.children.filter((c) => c.folder).map((c) => c.path) };
-      const all = [...topics.flatMap((t) => t.notes), ...loose.notes];
+      pages[page] = { subject: s.path, topics: s.children.filter((c) => c.folder).map((c) => c.path), units: topics.flatMap((t) => t.subs.map((u) => u.path)) };
+      const all = [...topics.flatMap((t) => [...t.notes, ...t.subs.flatMap((u) => u.notes)]), ...loose.notes];
       const last = all.reduce((m, n) => Math.max(m, n.mtime || 0), 0);
       // (the units of the semester shown: in its folder, or the subject's own if it has no semesters)
       // (the units: its folders as shown, the semester's when one is shown)
