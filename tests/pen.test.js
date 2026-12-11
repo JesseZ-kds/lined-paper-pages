@@ -1069,3 +1069,23 @@ test('toolbar and buttons settings: groups hidden, the revise button off', async
     await context.close();
   }
 });
+
+test('lines typed one under another in the notes: one ruled line each, with Strict line breaks off (<br> and a line break) or on (a line break)', async () => {
+  for (const [strict, html] of [['off', '<p>TOday?<br>\ntmr...<br>\nNEVER!</p>'], ['on', '<p>TOday?\ntmr...\nNEVER!</p>']]) {
+    const note = { name: 'br-' + strict, cornell: true, blocks: [title('Breaks'), group('<p>When does life begin?</p>', html)] };
+    const { page, context } = await openReading(note, { theme: 'theme-dark', viewport: { width: 900, height: 1200 } });
+    try {
+      const r = await page.evaluate(() => {
+        const p = document.querySelector('.callout[data-callout="notes"] p');
+        const rng = document.createRange(), tops = [];
+        for (const n of p.childNodes) if (n.nodeType === 3 && n.data.trim()) { rng.selectNodeContents(n); tops.push(...[...rng.getClientRects()].map((x) => x.top)); }
+        return { tops: [...new Set(tops.map((t) => Math.round(t)))], L: parseFloat(getComputedStyle(p).lineHeight), h: p.getBoundingClientRect().height };
+      });
+      assert.equal(r.tops.length, 3, `${strict}: three lines (${r.tops})`);
+      assert.ok(Math.abs(r.tops[1] - r.tops[0] - r.L) < 1 && Math.abs(r.tops[2] - r.tops[1] - r.L) < 1, `${strict}: each on the next ruled line, none skipped (${r.tops.map(Math.round)}, a line ${r.L})`);
+      assert.ok(Math.abs(r.h - 3 * r.L) < 1, `${strict}: three lines high`);
+    } finally {
+      await context.close();
+    }
+  }
+});

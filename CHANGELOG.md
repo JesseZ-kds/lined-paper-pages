@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.49.2] - 2026-12-11
+
+### Fixed
+- **Lines typed one under another in the cues and notes skipped a ruled line** in reading view and
+  the PDF, with Obsidian's *Strict line breaks* off: Obsidian ends each line with a line break and
+  keeps the newline after it, and both made a new line. The newline after a line break is taken out,
+  so each line is on the next ruled line, with Strict line breaks off or on.
+
 ## [1.49.1] - 2026-12-11
 
 ### Fixed

@@ -814,10 +814,15 @@ function roundDiagrams(root, undo) {
 // line above an embedded table, between its header and rows, and under it. Such a line break, with
 // only blocks round it, is taken out. (Line breaks in your writing stay; never in code.)
 const BLOCK_DISPLAY = /^(block|flow-root|flex|grid|table|table-row-group|table-header-group|table-footer-group|table-row|table-caption|list-item)$/;
+// (and with Strict line breaks off, Obsidian ends each line with a <br> and keeps the line break after
+// it: where line breaks are kept, both made a new line, so each line of the notes took two ruled
+// lines. The line break after a <br> is taken out: the <br> is the new line.)
 function dropBlankLines(root) {
-  const blank = [];
+  const blank = [], afterBr = [];
   const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+    const prev = n.previousSibling;
+    if (prev && prev.nodeName === 'BR' && /^\r?\n/.test(n.data) && !(n.parentElement && n.parentElement.closest('pre, code, textarea, .cm-editor'))) afterBr.push(n);
     if (/\S/.test(n.data) || !/[\n\r]/.test(n.data)) continue;
     const p = n.parentElement;
     if (!p || p.closest('pre, code, textarea, .cm-editor')) continue;
@@ -830,6 +835,7 @@ function dropBlankLines(root) {
     (getComputedStyle(n.parentElement).display !== 'inline' && /pre/.test(getComputedStyle(n.parentElement).whiteSpace) && isBlock(n.previousSibling) && isBlock(n.nextSibling) &&
      (n.previousElementSibling || n.nextElementSibling)));
   for (const n of drop) n.remove();
+  for (const n of afterBr) { if (!n.parentNode) continue; n.data = n.data.replace(/^\r?\n/, ''); if (!n.data) n.remove(); }
 }
 
 // A table written with an empty header row (Markdown needs one, so `| | |` over `|---|---|` is how
@@ -2695,6 +2701,9 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.49.2': [
+    ['Notes', 'lines typed one under another in the cues and notes are on the next ruled line again, not every other one.'],
+  ],
   '1.49.1': [
     ['Canvas', 'no date beside a subject\'s name on the subjects canvas.'],
   ],
