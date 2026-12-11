@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.49.1] - 2026-12-11
+
+### Fixed
+- **A date beside a subject's name on the subjects canvas** ("English10 Dec 2026"): a canvas card's
+  # title was given the date of the last note printed, as if it were a note's title bar. Titles on a
+  canvas get no date now (a note's title bar keeps its own).
+
 ## [1.49.0] - 2026-12-11
 
 ### Changed

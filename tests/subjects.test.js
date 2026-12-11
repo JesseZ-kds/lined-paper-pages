@@ -776,3 +776,24 @@ test('a contents page open in editing mode is not written under your cursor (no 
     await context.close();
   }
 });
+
+test('a title on a canvas card gets no date (the date in a title bar is a note\'s, not a canvas\'s)', async () => {
+  const { page, context } = await openReading({ name: 'canvasdate', cornell: true, blocks: [] }, { theme: 'theme-light' });
+  try {
+    const r = await page.evaluate(() => {
+      const pp = window.__processors;
+      // (a note printed before: its properties, with a date)
+      const note = document.createElement('div'); note.innerHTML = '<h1>Lesson</h1>';
+      pp.forEach((f) => f(note, { sourcePath: 'Lesson.md', frontmatter: { date: '2026-12-10' }, getSectionInfo: () => ({ text: '---\ndate: 2026-12-10\n---\n# Lesson', lineStart: 3, lineEnd: 3 }) }));
+      // a card on the subjects canvas: # English
+      const card = document.createElement('div'); card.innerHTML = '<h1>English</h1>';
+      const node = document.createElement('div'); node.className = 'canvas-node'; node.appendChild(card); document.body.appendChild(node);
+      pp.forEach((f) => f(card, { sourcePath: 'Subjects/Subjects.canvas', getSectionInfo: () => null }));
+      return { note: note.querySelector('h1').textContent, card: card.querySelector('h1').textContent };
+    });
+    assert.match(r.note, /Lesson.*2026|Lesson.*Dec/, 'a note\'s title: its date');
+    assert.equal(r.card, 'English', 'a canvas card\'s title: no date');
+  } finally {
+    await context.close();
+  }
+});

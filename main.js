@@ -2695,6 +2695,9 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.49.1': [
+    ['Canvas', 'no date beside a subject\'s name on the subjects canvas.'],
+  ],
   '1.49.0': [
     ['Canvas', 'a semester is a box named after it (Sem 1), each of its units a card of its own, as big as any other.'],
     ['Updates', 'the plugin no longer downloads new versions itself: install them by hand (or BRAT).'],
@@ -3510,7 +3513,9 @@ module.exports = class LinedPaperPages extends Plugin {
       try { this.reviseButton(el, ctx); } catch (e) { /* */ }
       // (the PDF export: the date in each title bar, from the note's properties)
       if (ctx && ctx.frontmatter) this.exportFm = ctx.frontmatter;
-      if (!el.closest('.markdown-reading-view')) sectionDates(el, ctx, (ctx && ctx.frontmatter) || this.exportFm);
+      // (not on a canvas: its cards are not a note's pages, and have no date)
+      const onCanvas = (ctx && /\.canvas$/i.test(ctx.sourcePath || '')) || el.closest('.canvas-node, .canvas-wrapper');
+      if (!onCanvas && !el.closest('.markdown-reading-view')) sectionDates(el, ctx, (ctx && ctx.frontmatter) || this.exportFm);
       const prep = () => { if (onCards(el)) return; if (el.querySelector('.lp-cards')) { layoutCards(el, this.settings); fitCards(el); } drawArrows(el); markBullets(el, ctx); dropBlankLines(el); try { this.reviseButton(el, ctx); } catch (e) { /* */ } if (!el.closest('.markdown-reading-view')) { unwrapQuotedBlocks(el); liftSummaries(el); unwrapCalloutEmbeds(el); tidyEmbedLines(el); markEmptyHeads(el); evenRows(el); roundTables(el); roundDiagrams(el); alignEmbeds(el); alignEmbedCopies(el); fitTitles(el); } addSummarySizer(el); const v = el.closest('.print, .markdown-preview-view'); if (v && !el.closest('.markdown-reading-view')) { autoBreaks(v); anchorMidSummaries(v); } };
       prep();
       // (embeds fill in later still: look again whenever something inside changes, for a while)
