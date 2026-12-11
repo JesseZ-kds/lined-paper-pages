@@ -37,14 +37,6 @@ summary). Reading view shows them as real A4 sheets that look exactly like the P
 *Settings → Community plugins → Browse*, search for **Lined Paper Pages**, then **Install** and
 **Enable**. Updates come through *Check for updates*.
 
-### Updating, also where BRAT is blocked
-
-Lined Paper Pages can update itself: when Obsidian starts it looks for a new version, and offers it
-(**Update now**). Or run **Paper: update Lined Paper Pages** any time. It downloads from GitHub through
-several mirrors (raw.githubusercontent.com, jsDelivr, Statically, Githack), so on a school or work
-network that blocks BRAT one of them usually gets through. *Settings → Updates*: look when Obsidian
-starts (on), install without asking (off).
-
 ### With BRAT (now, with automatic updates)
 
 1. Install and enable **BRAT** from *Settings → Community plugins → Browse*.
@@ -170,6 +162,7 @@ switch with Ctrl/Cmd + E (*Toggle reading view*). Details: [Commands and hotkeys
 | | |
 |---|---|
 | [Writing notes](docs/writing-notes.md) | Every block: question, cues and notes, `[!wide]`, `[!divider]`, `[!nextpage]`, summary, callouts, embeds, colours, pictures, PDF export. |
+| [Setting up Obsidian](docs/setup.md) | A checklist: installing, the study vault, and which of Obsidian's settings to turn on and off (Editor, Files and links, Appearance, core plugins), AnuPpuccin, and the plugin's own. |
 | [Cornell note guide](docs/cornell-note-guide.md) | A one-page reference with the exact rules, a colour scheme and a complete example. Written so that an AI can follow it too. |
 | [Settings](docs/settings.md) | Every option on the settings page. |
 | [Troubleshooting](docs/troubleshooting.md) | Common problems, limits, and how to report a bug. |

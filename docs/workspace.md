@@ -64,7 +64,7 @@ Attachments/              pictures you paste
   master's table), or on the canvas: type the card's heading (or a subject page's name) as *Unit 1 -
   Born a Crime*, *Unit 1: Born a Crime* or just *Born a Crime*. Typing only *Unit 1* takes it off.
 - **Canvas** (the button at the top): `Subjects.canvas`, a page for each subject with a card of
-  links for each topic. It is made again from the folders each time you open it from here; cards and
+  links for each topic or unit (a semester's units in a box named after it, each its own card). It is made again from the folders each time you open it from here; cards and
   arrows you add are kept. It is the master of the subjects' colours: change a page's colour on the
   canvas (select it, the palette button) and that subject's arrow in Subjects takes it; choose an
   Arrow colour in Subjects and the page takes it.

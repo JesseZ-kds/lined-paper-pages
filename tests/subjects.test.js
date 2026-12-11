@@ -654,7 +654,7 @@ test('everything shows the same: the semester shown, a folder shown only, and wh
       out.title = plugin.settings._folderTitles;
       return out;
     });
-    assert.deepEqual(r.all, [['## Sem 1', '## Sem 2'], ['## Sem 1', '## Sem 2', '## Unit 1', '## Unit 2']], 'All: the semesters');
+    assert.deepEqual(r.all, [['## Sem 1', '## Sem 2'], ['## Unit 1', '## Unit 2', '## Unit 3', '## Unit 1', '## Unit 2']], 'All: the semesters on the page; on the canvas, every unit a card (in its semester\'s box)');
     assert.deepEqual(r.sem1, [['## Unit 1', '## Unit 2'], '[[Subjects/Subjects|↑ Subjects]] · Sem 1 · 2 topics · 2 notes', ['## Unit 1', '## Unit 2', '## Unit 1', '## Unit 2']], 'Sem 1: its units on the subject\'s page and on the canvas, as in Subjects');
     assert.deepEqual(r.hidden, [['## Unit 1'], ['## Unit 1', '## Unit 2', '## Unit 1'], false], 'hidden: left out of the pages and the canvas');
     assert.deepEqual(r.title, { 'Subjects/English/Sem 1/Unit 2': 'Poetry' });
@@ -703,6 +703,17 @@ test('All shown: a semester\'s units on its subject\'s page (### each, empty one
       await plugin.openSubjectsCanvas(true);
       const out = { page: vault.files['Subjects/Science/Science.md'].text, master: vault.files['Subjects/Subjects.md'].text.split('## Science')[1],
         cards: JSON.parse(vault.files['Subjects/Subjects.canvas'].text).nodes.filter((n) => /-box-/.test(n.id)).map((n) => n.text) };
+      const nodes = JSON.parse(vault.files['Subjects/Subjects.canvas'].text).nodes, cardsN = nodes.filter((n) => /-box-/.test(n.id));
+      const inside = (g, c) => c.x >= g.x && c.x + c.width <= g.x + g.width && c.y >= g.y && c.y + c.height <= g.y + g.height;
+      out.boxes = nodes.filter((n) => /-sem-/.test(n.id)).map((g) => [g.label, cardsN.map((c, i) => (inside(g, c) ? i : -1)).filter((i) => i >= 0)]);
+      out.widths = [...new Set(cardsN.map((c) => c.width))];
+      // (on the canvas: a unit's card heading, and a semester box's name, typed)
+      const d = JSON.parse(vault.files['Subjects/Subjects.canvas'].text);
+      for (const n of d.nodes) { if (n.text === '## Unit 3\n*Nothing here yet*') n.text = '## Unit 3 - Space\n*Nothing here yet*'; if (n.label === 'Sem 2') n.label = 'Sem 2 - Physics'; }
+      vault.files['Subjects/Subjects.canvas'].text = JSON.stringify(d);
+      await plugin.canvasColoursChanged(vault.files['Subjects/Subjects.canvas']);
+      out.canvasTitles = { ...plugin.settings._folderTitles };
+      await plugin.writeSubjectContents();   // (as a moment after the canvas changed: the pages follow)
       const f = 'Subjects/Science/Science.md';
       vault.files[f].text = vault.files[f].text.replace('### Unit 1', '### Unit 1 - Biology');
       await plugin.pageEdited(f);
@@ -731,8 +742,11 @@ format: contents
 *No notes yet*
 `, 'each semester with its units, empty ones too');
     assert.equal(r.master, '\n\n- Sem 1 (1)\n  - Unit 1 (0)\n  - Unit 2 (1)\n- Sem 2 (0)\n  - Unit 3 (0)\n', 'the master: the semesters with their units');
-    assert.deepEqual(r.cards, ['## Sem 1\n- **Unit 1**\n- **Unit 2**\n  - [[Subjects/Science/Sem 1/Unit 2/Cells|Cells]]', '## Sem 2\n- **Unit 3**'], 'the canvas: each semester\'s card with its units');
-    assert.deepEqual(r.title, { 'Subjects/Science/Sem 1/Unit 1': 'Biology' }, 'a unit\'s title typed on its heading');
+    assert.deepEqual(r.cards, ['## Unit 1\n*Nothing here yet*', '## Unit 2\n- [[Subjects/Science/Sem 1/Unit 2/Cells|Cells]]', '## Unit 3\n*Nothing here yet*'], 'the canvas: every unit a card of its own, as big as any other');
+    assert.deepEqual(r.boxes, [['Sem 1', [0, 1]], ['Sem 2', [2]]], 'each semester a box named after it, its units\' cards inside it');
+    assert.deepEqual(r.widths, [560], 'all the same size');
+    assert.deepEqual(r.canvasTitles, { 'Subjects/Science/Sem 2/Unit 3': 'Space', 'Subjects/Science/Sem 2': 'Physics' }, 'typed on the canvas: a unit\'s card, a semester\'s box');
+    assert.deepEqual(r.title, { 'Subjects/Science/Sem 2/Unit 3': 'Space', 'Subjects/Science/Sem 2': 'Physics', 'Subjects/Science/Sem 1/Unit 1': 'Biology' }, 'a unit\'s title typed on its heading');
   } finally {
     await context.close();
   }

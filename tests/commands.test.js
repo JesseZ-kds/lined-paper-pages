@@ -11,7 +11,7 @@ Module._load = function (name, ...rest) {
   if (name === 'obsidian') return { Plugin: class {}, PluginSettingTab: class {}, Setting: class {}, Notice: class {} };
   return load.call(this, name, ...rest);
 };
-const { paperClasses, insertBlock, TEMPLATES, colourRuns, setDateProperty, frontmatterDate, noteThemeClasses, addPageDate, wrapSelection, restyleLine, HOTKEYS, addPaperCommands, formatNoteText, addRevised, nameAndAliases, sheetOrder, cueCardsNote, cornellCards, cueBlockText, parseCueBlock, formatCard, linkedPages, hardBreaks, cardNewLine, pageDatesFor, pageDatesMap, newerVersion, fetchPluginFile, fetchPluginVersion, UPDATE_MIRRORS } = require('../main.js');
+const { paperClasses, insertBlock, TEMPLATES, colourRuns, setDateProperty, frontmatterDate, noteThemeClasses, addPageDate, wrapSelection, restyleLine, HOTKEYS, addPaperCommands, formatNoteText, addRevised, nameAndAliases, sheetOrder, cueCardsNote, cornellCards, cueBlockText, parseCueBlock, formatCard, linkedPages, hardBreaks, cardNewLine, pageDatesFor, pageDatesMap } = require('../main.js');
 Module._load = load;
 
 test('cssclasses: lined paper, Cornell notes and off, other classes kept', () => {
@@ -308,27 +308,6 @@ test('cue cards: hidden comments (%% … %%) are left out, also after the questi
   // (each card knows its cue's line: the panel shows the card you are writing in)
   assert.deepEqual(cornellCards(md, { lines: true }).map((c) => c.line), [1, 11]);
 });
-test('updates: a newer version is found, the files come from the first mirror that answers with the right file', async () => {
-  assert.equal(newerVersion('1.29.0', '1.28.0'), true);
-  assert.equal(newerVersion('1.28.10', '1.28.9'), true);
-  assert.equal(newerVersion('1.28.0', '1.28.0'), false);
-  assert.equal(newerVersion('1.9.9', '1.10.0'), false);
-  // the first mirror blocked, the second answers with something else (a network's block page), the third has it
-  const tried = [];
-  const fetch = async (url) => {
-    tried.push(new URL(url).hostname);
-    if (tried.length === 1) throw new Error('blocked');
-    if (tried.length === 2) return '<html>This site is blocked</html>';
-    return '{"id": "lined-paper-pages", "version": "1.30.0"}';
-  };
-  const r = await fetchPluginFile(fetch, '1.30.0', 'manifest.json', (t) => { try { return JSON.parse(t).version === '1.30.0'; } catch (e) { return false; } });
-  assert.deepEqual(tried, ['raw.githubusercontent.com', 'cdn.jsdelivr.net', 'fastly.jsdelivr.net']);
-  assert.equal(r.url, 'https://fastly.jsdelivr.net/gh/JesseZ-kds/lined-paper-pages@1.30.0/manifest.json');
-  // none answers: an error, nothing written
-  await assert.rejects(fetchPluginFile(async () => { throw new Error('blocked'); }, '1.30.0', 'main.js'));
-  assert.ok(UPDATE_MIRRORS.length >= 5, 'several mirrors to try');
-});
-
 test('cue cards for definitions and quotes: the word / who said it on the front; the latest revised version; the block a note embeds', () => {
   const def = formatNoteText('def', { name: 'In vitro fertilisation (IVF)', text: 'Fertilisation outside the body', date: '2026-11-12' });
   assert.deepEqual(formatCard(def, 'def'), { q: 'in vitro fertilisation', a: 'Fertilisation outside the body.', h: 'Definitions' });
@@ -366,27 +345,6 @@ test('card editor: Enter makes a new line (a list goes on, an empty point ends i
   e = ed('- a\n- ', 1); cardNewLine(e); assert.equal(e.text, '- a\n', 'Enter on an empty point: the list ends');
   e = ed('- a point', 0); cardNewLine(e, true); assert.equal(e.text, '- a point\n', 'Shift+Enter: just a new line');
   assert.equal(hardBreaks('line one\nline two\n\n- a\n- b\n```\nx\ny\n```\nends.  \nnext'), 'line one  \nline two\n\n- a  \n- b\n```\nx\ny\n```\nends.  \nnext');
-});
-
-test('updates: a version whose tag is not on GitHub (pushed without --tags) comes from the main branch, only if main is that version', async () => {
-  const big = (s) => s + ' lined-paper-pages lined-paper '.repeat(400);
-  // (GitHub: main is at 1.34.0, the tag 1.34.0 was never pushed: 404 for it)
-  const github = (mainVersion) => async (url) => {
-    if (/[/@]1\.34\.0\//.test(url)) throw new Error('Request failed, status 404');
-    if (!/[/@]main\//.test(url)) throw new Error('Request failed, status 404');
-    if (url.endsWith('manifest.json')) return JSON.stringify({ id: 'lined-paper-pages', version: mainVersion });
-    return big(url.endsWith('main.js') ? '/* main */' : '/* styles */');
-  };
-  const r = await fetchPluginVersion(github('1.34.0'), '1.34.0');
-  assert.equal(r.ref, 'main');
-  assert.match(r.manifest.url, /^https:\/\/raw\.githubusercontent\.com\/JesseZ-kds\/lined-paper-pages\/main\/manifest\.json$/);
-  assert.match(r.main.url, /\/main\/main\.js$/);
-  assert.match(r.styles.url, /\/main\/styles\.css$/);
-  // (main moved on to another version: nothing is installed)
-  await assert.rejects(fetchPluginVersion(github('1.35.0'), '1.34.0'));
-  // (the tag there: from the tag)
-  const tagged = async (url) => (url.endsWith('manifest.json') ? JSON.stringify({ version: '1.34.0' }) : big('x'));
-  assert.equal((await fetchPluginVersion(tagged, '1.34.0')).ref, '1.34.0');
 });
 
 test('revision: a card known comes back later and later, one not known comes back today; its name is its question in plain words', () => {

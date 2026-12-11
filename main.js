@@ -203,11 +203,9 @@ const SETTINGS = [
     desc: 'Free from Google AI Studio (aistudio.google.com → Get API key). Kept in this vault\'s plugin settings (.obsidian/plugins/lined-paper-pages/data.json), sent only to Google, only when you press Ask Gemini. Without one: Copy for NotebookLM.' },
   { key: 'ai-model', type: 'path', def: 'gemini-2.5-flash', name: 'Gemini model', desc: 'If Google retires it, the newest Flash model your key can use is taken instead.' },
 
-  { section: 'Updates', desc: 'Lined Paper Pages can update itself, without BRAT: from GitHub through a few mirrors, one of which usually gets through a school or work network. (Paper: update Lined Paper Pages, to check now.)' },
+  { section: 'What\'s new', desc: 'A short note of what is new, the first time Obsidian starts after you install a new version (Paper: what\'s new, for the whole list).' },
   { key: 'load-notice', type: 'toggle', cls: 'lp-load-say', def: false, name: 'Say which version is running each time Obsidian starts',
     desc: 'Off: only once, the first time after an update (a short note; What\'s new for the whole list).' },
-  { key: 'update-check', type: 'toggle', cls: 'lp-update-nocheck', invert: true, def: true, name: 'Look for a new version when Obsidian starts' },
-  { key: 'update-auto', type: 'toggle', cls: 'lp-update-auto', def: false, name: 'Install a new version without asking', desc: 'Off: a message offers it (Update now).' },
 
   { section: 'Advanced', advanced: true, desc: 'Fine-tuning. The defaults match the PDF export; change these only if something does not fit.' },
   { key: 'lp-print-h', type: 'slider', min: 270, max: 297, step: 1, def: 290, unit: 'mm', name: 'Page height used',
@@ -1690,55 +1688,6 @@ function insertBlock(editor, template) {
 }
 
 // write the selected text with a pen (or type an empty pen span to write in)
-// ---------- updates without BRAT ----------
-// The plugin's files at a version (a tag, or main for the newest), from GitHub through mirrors, tried in
-// turn: a network that blocks one (BRAT's api.github.com, github.com) often lets another through.
-const REPO = 'JesseZ-kds/lined-paper-pages';
-const UPDATE_MIRRORS = [
-  (v, f) => `https://raw.githubusercontent.com/${REPO}/${v}/${f}`,
-  (v, f) => `https://cdn.jsdelivr.net/gh/${REPO}@${v}/${f}`,
-  (v, f) => `https://fastly.jsdelivr.net/gh/${REPO}@${v}/${f}`,
-  (v, f) => `https://gcore.jsdelivr.net/gh/${REPO}@${v}/${f}`,
-  (v, f) => `https://cdn.statically.io/gh/${REPO}/${v}/${f}`,
-  (v, f) => `https://raw.githack.com/${REPO}/${v}/${f}`,
-];
-// is version a newer than b (1.29.0 > 1.28.10 > 1.28.9)
-function newerVersion(a, b) {
-  const pa = String(a).split('.').map((x) => parseInt(x, 10) || 0), pb = String(b).split('.').map((x) => parseInt(x, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0); }
-  return false;
-}
-// a file of the plugin at a version, from the first mirror that answers with it (fetch: a function
-// (url) → Promise<text>, Obsidian's requestUrl); check(text) says it is the right file
-async function fetchPluginFile(fetch, version, file, check = () => true) {
-  let last = null;
-  for (const m of UPDATE_MIRRORS) {
-    const url = m(version, file);
-    try {
-      const text = await fetch(url);
-      if (typeof text === 'string' && text.length && check(text)) return { text, url };
-      last = new Error('not the right file: ' + url);
-    } catch (e) { last = e; }
-  }
-  throw last || new Error('no mirror answered');
-}
-
-// the three files of a version: from its tag, or, when the tag is not on GitHub (pushed without
-// --tags), from the main branch, if that is the same version (its manifest says so). All three from
-// the same place.
-async function fetchPluginVersion(get, version) {
-  let last = null;
-  for (const ref of [version, 'main']) {
-    try {
-      const manifest = await fetchPluginFile(get, ref, 'manifest.json', (t) => { try { return JSON.parse(t).version === version; } catch (e) { return false; } });
-      const main = await fetchPluginFile(get, ref, 'main.js', (t) => t.length > 10000 && t.includes('lined-paper-pages'));
-      const styles = await fetchPluginFile(get, ref, 'styles.css', (t) => t.length > 10000 && t.includes('lined-paper'));
-      return { manifest, main, styles, ref };
-    } catch (e) { last = e; }
-  }
-  throw last || new Error('version ' + version + ' not found');
-}
-
 // ---------- cue cards: a printable page from a Cornell note ----------
 // Every cue that is a question (it ends with ?) with its notes: the question on the front of a card, the
 // notes on the back. The cards are kept as plain text, easy to change, in a ```cuecards block:
@@ -2309,7 +2258,7 @@ const COMMAND_ICONS = {
   'pen-circle': 'circle', 'pen-box': 'square', 'pen-underline': 'underline', 'pen-wavy': 'audio-waveform', 'pen-scribble': 'pen-tool',
   'size-small': 'a-arrow-down', 'size-big': 'a-arrow-up', 'size-huge': 'type', 'size-normal': 'case-sensitive', 'subjects': 'library-big', 'subjects-canvas': 'layout-dashboard', 'subjects-contents': 'list-tree',
   'review': 'eye-off', 'review-cards': 'graduation-cap', 'cue-cards': 'printer', 'show-cue-cards': 'panel-right', 'edit-cue-cards': 'pencil', 'folder-cue-cards': 'layers',
-  'format-cue-cards': 'library', 'topic-index': 'list-tree', 'set-date': 'calendar', 'update': 'refresh-cw', 'whats-new': 'info', 'hotkeys': 'keyboard', 'setup-vault': 'folder-tree',
+  'format-cue-cards': 'library', 'topic-index': 'list-tree', 'set-date': 'calendar', 'whats-new': 'info', 'hotkeys': 'keyboard', 'setup-vault': 'folder-tree',
 };
 const commandIcon = (id) => COMMAND_ICONS[id] || (/^colour-/.test(id) ? 'palette' : /^highlighter-/.test(id) ? 'highlighter' : /^pen-/.test(id) ? 'pen-tool' : /^insert-/.test(id) ? 'plus' : 'notebook-pen');
 
@@ -2388,7 +2337,6 @@ function addPaperCommands(plugin) {
       return true;
     },
   });
-  add({ id: 'update', name: 'Paper: update Lined Paper Pages (look for a new version)', callback: () => plugin.checkForUpdate(false) });
   const withEditor = (f) => ({ editorCallback: (editor, view) => f(editor, (view && view.file) || (app && app.workspace && app.workspace.getActiveFile && app.workspace.getActiveFile())) });
   // maths and science
   add({ id: 'insert-math', name: 'Insert: maths ($…$, around the selection)', ...withEditor((e) => {
@@ -2747,6 +2695,10 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.49.0': [
+    ['Canvas', 'a semester is a box named after it (Sem 1), each of its units a card of its own, as big as any other.'],
+    ['Updates', 'the plugin no longer downloads new versions itself: install them by hand (or BRAT).'],
+  ],
   '1.48.2': [
     ['Quieter', 'no more "modified externally, merging changes" on a contents page you are editing: it is brought up to date once you leave it.'],
   ],
@@ -3395,18 +3347,30 @@ function subjectsCanvas(tree, old, colourOf = () => '', pageOf = () => '', label
   const nodes = [];
   tree.children.filter((s) => s.folder).forEach((s, i) => {
     const x = i * (W + GAP), id = 'lp-page-' + i;
-    // (a card's lines: the topic's own notes, then each folder in it, a unit, with its notes under it)
-    const lines = (t) => [...t.children.filter((c) => !c.folder).map(link), ...t.children.filter((c) => c.folder).flatMap((u) => [`- **${labelOf(u)}**`, ...files(u).map((f) => '  ' + link(f))])];
-    const boxes = s.children.filter((t) => t.folder).map((t) => [labelOf(t), lines(t)]);
-    const loose = s.children.filter((t) => !t.folder);
-    if (loose.length) boxes.push([boxes.length ? 'Other notes' : 'Notes', loose.map(link)]);
     let y = 150;
-    const cards = boxes.map(([head, list], k) => {
+    // a card: a heading and its notes, every card the same width
+    const card = (cid, head, list) => {
       const height = 56 + Math.max(1, list.length) * 32;
-      const card = { id: `${id}-box-${k}`, type: 'text', x: x + 40, y, width: W - 80, height, text: `## ${head}\n` + (list.join('\n') || '*Nothing here yet*') };
+      const c = { id: cid, type: 'text', x: x + 40, y, width: W - 80, height, text: `## ${head}\n` + (list.map(link).join('\n') || '*Nothing here yet*') };
       y += height + 24;
-      return card;
+      return c;
+    };
+    const cards = [];
+    s.children.filter((t) => t.folder).forEach((t, k) => {
+      const units = t.children.filter((c) => c.folder);
+      if (!units.length) { cards.push(card(`${id}-box-${k}`, labelOf(t), files(t))); return; }
+      // (a folder of units, a semester: a box of its own named after it, each unit its card in it, as
+      // big as any other; the semester's own notes a card of their own)
+      const gy = y;
+      y += 24;
+      const own = t.children.filter((c) => !c.folder);
+      const inner = units.map((u, j) => card(`${id}-box-${k}-${j}`, labelOf(u), files(u)));
+      if (own.length) inner.push(card(`${id}-box-${k}-notes`, 'Notes', own));
+      cards.push({ id: `${id}-sem-${k}`, type: 'group', x: x + 20, y: gy, width: W - 40, height: y - gy, label: labelOf(t) }, ...inner);
+      y += 24;
     });
+    const loose = s.children.filter((t) => !t.folder);
+    if (loose.length) cards.push(card(`${id}-box-${cards.length}`, cards.length ? 'Other notes' : 'Notes', loose));
     nodes.push({ id, type: 'group', x, y: 0, width: W, height: Math.max(900, y + 16), label: labelOf(s), color: colourOf(s) || String((i % 6) + 1) },
       { id: id + '-title', type: 'text', x: x + 40, y: 40, width: W - 80, height: 86, text: `# ${pageOf(s) ? wikilink(pageOf(s), labelOf(s)) : labelOf(s)}` }, ...cards);
   });
@@ -3510,8 +3474,6 @@ module.exports = class LinedPaperPages extends Plugin {
       const ws = this.app.workspace;
       if (ws.onLayoutReady) ws.onLayoutReady(() => {
         this.hintOldSnippets().catch(() => {});
-        // (a new version? said once, a little after Obsidian is ready)
-        if (this.settings['update-check'] !== false) window.setTimeout(() => this.checkForUpdate(true).catch(() => {}), 8000);
       });
     });
     this.addSettingTab(new LinedPaperSettingTab(this.app, this));
@@ -4081,57 +4043,6 @@ module.exports = class LinedPaperPages extends Plugin {
   }
 
   // ---------- updates without BRAT ----------
-  // the newest version on GitHub (its manifest on main), through the mirrors
-  async newestVersion() {
-    const get = async (url) => (await requestUrl({ url, throw: true })).text;
-    const r = await fetchPluginFile(get, 'main', 'manifest.json', (t) => { try { return JSON.parse(t).id === 'lined-paper-pages'; } catch (e) { return false; } });
-    return JSON.parse(r.text).version;
-  }
-  // look for a new version; quiet: only say something when there is one
-  async checkForUpdate(quiet = false) {
-    if (!requestUrl) { if (!quiet) new Notice('Lined Paper Pages: updating needs a newer Obsidian'); return; }
-    const mine = (this.manifest && this.manifest.version) || '0';
-    let newest;
-    try { newest = await this.newestVersion(); } catch (e) {
-      if (!quiet) new Notice('Lined Paper Pages: could not reach GitHub or any of its mirrors on this network (' + (e && e.message ? e.message : e) + ')');
-      return;
-    }
-    if (!newerVersion(newest, mine)) { if (!quiet) new Notice(`Lined Paper Pages: ${mine} is the newest version`); return; }
-    if (this.settings['update-auto']) { await this.installUpdate(newest); return; }
-    const frag = document.createDocumentFragment();
-    frag.append(`Lined Paper Pages ${newest} is available (you have ${mine}). `);
-    const b = document.createElement('button');
-    b.textContent = 'Update now';
-    b.style.marginLeft = '6px';
-    frag.append(b);
-    const n = new Notice(frag, 0);
-    b.addEventListener('click', (e) => { e.stopPropagation(); try { n.hide(); } catch (err) { /* */ } this.installUpdate(newest); });
-  }
-  // download the version's main.js, manifest.json and styles.css into the plugin's folder, then reload it
-  async installUpdate(version) {
-    const app = this.app, id = (this.manifest && this.manifest.id) || 'lined-paper-pages';
-    const dir = (this.manifest && this.manifest.dir) || `${app.vault.configDir}/plugins/${id}`;
-    const get = async (url) => (await requestUrl({ url, throw: true })).text;
-    const notice = new Notice(`Lined Paper Pages: downloading ${version} …`, 0);
-    try {
-      const { manifest, main, styles } = await fetchPluginVersion(get, version);
-      // (all three first, then written: never half an update)
-      await app.vault.adapter.write(`${dir}/main.js`, main.text);
-      await app.vault.adapter.write(`${dir}/styles.css`, styles.text);
-      await app.vault.adapter.write(`${dir}/manifest.json`, manifest.text);
-      try { notice.hide(); } catch (e) { /* */ }
-      new Notice(`Lined Paper Pages: updated to ${version} (from ${new URL(main.url).hostname})`);
-      // (the new version takes over now)
-      if (app.plugins && app.plugins.disablePlugin && app.plugins.enablePlugin) {
-        await app.plugins.disablePlugin(id);
-        await app.plugins.enablePlugin(id);
-      }
-    } catch (e) {
-      try { notice.hide(); } catch (err) { /* */ }
-      new Notice('Lined Paper Pages: could not update: ' + (e && e.message ? e.message : e));
-    }
-  }
-
   // Note: make cue cards: the note's question cues with their notes, on a cue card page of their own
   async makeCueCards(file) {
     const app = this.app;
@@ -4684,7 +4595,12 @@ module.exports = class LinedPaperPages extends Plugin {
     const written = this.settings._canvasColours = {}, ids = this.settings._canvasIds = {};
     tree.children.filter((x) => x.folder).forEach((x, i) => {
       ids['lp-page-' + i] = x.path;
-      x.children.filter((t) => t.folder).forEach((t, k) => { ids[`lp-page-${i}-box-${k}`] = t.path; });
+      x.children.filter((t) => t.folder).forEach((t, k) => {
+        const units = t.children.filter((c) => c.folder);
+        if (!units.length) { ids[`lp-page-${i}-box-${k}`] = t.path; return; }
+        ids[`lp-page-${i}-sem-${k}`] = t.path;
+        units.forEach((u, j) => { ids[`lp-page-${i}-box-${k}-${j}`] = u.path; });
+      });
     });
     try { for (const n of JSON.parse(text).nodes) if (n.type === 'group' && ids[n.id]) written[ids[n.id]] = n.color || ''; } catch (e) { /* */ }
     this.saveData(this.settings).catch(() => {});
@@ -6816,15 +6732,11 @@ module.exports.formatCard = formatCard;
 module.exports.linkedPages = linkedPages;
 module.exports.hardBreaks = hardBreaks;
 Object.assign(module.exports, { folderTree, titled, titleFrom, subjectsCanvas, subjectContentsPage, subjectsMasterPage, arrowOfCanvas, canvasOfArrow, EXAMPLE_NOTE, TEXT_SIZES, tintMarks, COMMAND_ICONS, commandIcon, STUDY_VAULT, hotkeyText, HOTKEY_FAMILIES, SYMBOLS, MATH_TEMPLATES, scriptText, chemFormula, inMath, diagramPageText, mermaidBlocks, cardId, nextReview, cardDue, gapQuote, draftQuestion, outline, diagramFrom, aiPrompt, aiAnswer, cueGroups, topicIndex, plainText, BOX_DAYS });
-module.exports.fetchPluginVersion = fetchPluginVersion;
 module.exports.fitOffscreen = fitOffscreen;
 module.exports.cardNewLine = cardNewLine;
 module.exports.textareaEditor = textareaEditor;
 module.exports.sheetOrder = sheetOrder;
 module.exports.layoutCards = layoutCards;
-module.exports.newerVersion = newerVersion;
-module.exports.fetchPluginFile = fetchPluginFile;
-module.exports.UPDATE_MIRRORS = UPDATE_MIRRORS;
 module.exports.fitCards = fitCards;
 module.exports.drawArrows = drawArrows;
 module.exports.markBullets = markBullets;

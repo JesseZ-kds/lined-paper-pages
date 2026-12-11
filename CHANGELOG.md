@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.49.0] - 2026-12-11
+
+### Changed
+- **A semester on the subjects canvas** is no longer one card listing its units: it is a box of its
+  own named after it (Sem 1, Sem 2) in its subject's page, with a card for each unit inside it, the
+  same size as any other unit's card. A unit's title can be typed on its card's heading, a
+  semester's on its box's name; a semester box's colour is its folder's arrow colour.
+
+### Added
+- **docs/setup.md**: setting up Obsidian for Lined Paper Pages, a checklist: installing, the study
+  vault, which of Obsidian's settings to turn on and off and why, AnuPpuccin's options, other
+  plugins, the plugin's own settings, printing to PDF.
+
+### Removed
+- **The plugin's own updates** (Settings → Updates: looking for a new version when Obsidian starts,
+  installing it, and Paper: update Lined Paper Pages), which downloaded new versions from GitHub's
+  raw files and its mirrors. Install new versions by hand (or with BRAT). The note of what is new,
+  once after you install one, stays (Settings → What's new).
+
 ## [1.48.2] - 2026-12-10
 
 ### Fixed
