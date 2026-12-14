@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.51.0] - 2026-12-14
+
+### Changed
+- **A base in each subject instead of its contents page.** `Subjects/English/English.base`
+  (Obsidian's Bases core plugin): a live table of every note in the subject, grouped by unit (the
+  unit with its semester and title: "Sem 1 › Unit 1 - Born a Crime"), with its date and when it was
+  last written; a view for all of it, one for each semester (the semester shown opens first) and
+  "Written lately". Obsidian keeps it up to date as you write; what you hid is left out. Sort, filter
+  or add columns in Obsidian: a base you change is left as you made it. The master page
+  (`Subjects/Subjects`) stays, its rows and the canvas's titles linking each subject's base; the
+  subjects' old contents pages are moved to the trash. Titles are typed on the master or the canvas,
+  or with Title on a folder's menu.
+
 ## [1.50.0] - 2026-12-14
 
 ### Changed

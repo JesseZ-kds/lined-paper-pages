@@ -160,13 +160,13 @@ const SETTINGS = [
   { key: 'tb-fade', type: 'toggle', cls: 'lp-tb-solid', invert: true, def: true, name: 'Toolbar: faded until you point at it', desc: 'Off: always fully shown.' },
   { key: 'revise-button', type: 'toggle', cls: 'lp-no-revise', invert: true, def: true, name: 'The "Add a revised …" button', desc: 'Under a definition\'s or quote\'s last version. (Insert: revised version, Alt + R, works either way.)' },
 
-  { section: 'Subjects', desc: 'Paper: subjects (the bookshelf icon): everything in your subjects folder, beside the files; a contents page in each subject, the master over them, and the canvas.' },
+  { section: 'Subjects', desc: 'Paper: subjects (the bookshelf icon): everything in your subjects folder, beside the files; the master page over them, a base in each subject, and the canvas.' },
   { key: 'subjects-folder', type: 'path', def: 'Subjects', name: 'Folder of your subjects',
     desc: 'A folder for each subject in it, a folder for each topic or unit in those (a folder for each semester first, if you like: English/Sem 1/Unit 1).' },
   { key: 'subjects-show', type: 'path', def: '', name: 'Show only',
     desc: 'A semester (Sem 1, Sem 2, Term 1 …): each subject then shows only that semester\'s units, without the semester\'s folder, in Subjects and on the master page. Empty: everything. Also on the master page: Show: All · Sem 1 · Sem 2.' },
-  { key: 'contents-pages', type: 'toggle', cls: 'lp-no-contents-pages', invert: true, def: true, name: 'Contents pages for subjects',
-    desc: 'A contents page in each subject (Subjects/English/English: its topics, their notes in date order, how many questions) and a master page over them (Subjects/Subjects), kept up to date as you add, move and write notes.' },
+  { key: 'contents-pages', type: 'toggle', cls: 'lp-no-contents-pages', invert: true, def: true, name: 'Master page and a base for each subject',
+    desc: 'The master page (Subjects/Subjects: every subject, its units, the notes written last) kept up to date, and in each subject a base (Subjects/English/English.base: a live table of its notes by unit, a view for each semester; Obsidian\'s Bases core plugin). A base you change yourself is left as you made it.' },
 
   { section: 'Definitions, quotes and diagrams', desc: 'Definitions and quotes each get a page of their own (a note), embedded where you use them: Insert: definition / quote. Embedded blocks (![[Note#^id]]) all start on their line, and the writing after them on the next.' },
   { key: 'def-folder', type: 'path', def: 'Definitions', name: 'Folder for definitions',
@@ -2713,6 +2713,9 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.51.0': [
+    ['Bases', 'each subject has a base in place of its contents page: a live table of its notes by unit, a view for each semester (Bases on in Core plugins). The master page stays.'],
+  ],
   '1.50.0': [
     ['Page dates', 'shown in Properties as a list (What is life? — 10 Dec), not {"What is life?": …}.'],
     ['Alt+F', 'select a word first: it is the word defined, and its definition goes in its place (a link reading as the word), not on a new line. Alt+O: the selected text is the quote.'],
@@ -3413,31 +3416,33 @@ function subjectsCanvas(tree, old, colourOf = () => '', pageOf = () => '', label
 const OWN_PAGE = 'contents';   // (their format: so they are known, and never listed in themselves)
 const wikilink = (path, name, inTable) => `[[${/\.md$/i.test(path) ? path.slice(0, -3) : path}${inTable ? '\\|' : '|'}${String(name).replace(/[|\]]/g, '')}]]`;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-// a subject's page. s: { name, path, master (its path), canvas, topics: [{ name, notes, files }],
-// loose: { notes, files } }; a note: { path, name, date, cues, kind }; a file: { path, name, ext }
-function subjectContentsPage(s) {
-  const every = (t) => [...t.notes, ...(t.subs || []).flatMap(every)];
-  const notes = s.topics.reduce((n, t) => n + every(t).length, s.loose.notes.length);
-  const cues = [...s.topics.flatMap(every), ...s.loose.notes].reduce((n, x) => n + (x.cues || 0), 0);
-  // (the heading only when it says more than the page's own name, which Obsidian shows above it)
-  const out = ['---', `format: ${OWN_PAGE}`, '---', ...(s.name !== s.file ? [`# ${s.name}`, ''] : []),
-    [wikilink(s.master, '↑ Subjects'), s.show || '', s.topics.length ? plural(s.topics.length, 'topic') : '', plural(notes, 'note'), cues ? plural(cues, 'question') : ''].filter(Boolean).join(' · '), ''];
-  const kind = { def: 'definition', quote: 'quote', diagram: 'diagram', cards: 'cue cards' };
-  const list = (title, l, always, level = '##') => {
-    const subs = l.subs || [];
-    if (!l.notes.length && !l.files.length && !subs.length && !always) return;
-    out.push(`${level} ${title}`, '');
-    if (!l.notes.length && !l.files.length && !subs.length) out.push('*No notes yet*');
-    for (const n of l.notes) out.push(`- ${wikilink(n.path, n.name)}` + [n.where ? ` · ${n.where}` : '', n.date ? ` · ${n.date}` : '', n.cues ? ` · ${plural(n.cues, 'question')}` : '', kind[n.kind] ? ` · ${kind[n.kind]}` : ''].join(''));
-    for (const f of l.files) out.push(`- ${wikilink(f.path, f.name)} · ${f.ext.toUpperCase()}`);
-    if (out[out.length - 1] !== '') out.push('');
-    // (the folders in it, a semester's units: each its own heading, its notes under it)
-    for (const u of subs) list(u.name, u, true, '###');
+// A subject's base (Obsidian's Bases: a live table of its notes, made again by Obsidian as they
+// change). s: { path, name }; folders: every folder in it [{ path, label: "Sem 1 › Unit 1 - Born a
+// Crime" }]; semesters: [{ name, path }]; show: the semester shown first; hidden: paths left out.
+function subjectBase(s, folders = [], semesters = [], show = '', hidden = []) {
+  const q = (x) => JSON.stringify(String(x));
+  // (a note's unit: the folders it is in, with their titles; none: "Not in a unit")
+  let unit = `if(file.folder == ${q(s.path)}, "Not in a unit", file.folder.replace(${q(s.path + '/')}, "").split("/").join(" › "))`;
+  for (const f of [...folders].sort((a, b) => a.path.length - b.path.length)) unit = `if(file.inFolder(${q(f.path)}), ${q(f.label)}, ${unit})`;
+  const out = ['filters:', '  and:', `    - file.inFolder(${q(s.path)})`, '    - file.ext == "md"'];
+  if (hidden.length) { out.push('    - not:'); for (const h of hidden) out.push(`        - ${/\.\w+$/.test(h) ? q('file.path == ' + q(h)) : `file.inFolder(${q(h)})`}`); }
+  out.push('formulas:', `  unit: ${q(unit)}`,
+    'properties:', '  file.name:', '    displayName: Note', '  formula.unit:', '    displayName: Unit', '  note.date:', '    displayName: Date', '  file.mtime:', '    displayName: Last written',
+    'views:');
+  const view = (name, filter) => {
+    out.push('  - type: table', `    name: ${q(name)}`);
+    if (filter) out.push('    filters:', '      and:', `        - file.inFolder(${q(filter)})`);
+    out.push('    groupBy:', '      property: formula.unit', '      direction: ASC',
+      '    order:', '      - file.name', '      - note.date', '      - file.mtime',
+      '    sort:', '      - property: note.date', '        direction: ASC', '      - property: file.name', '        direction: ASC');
   };
-  for (const t of s.topics) list(t.name, t, true);
-  list(s.topics.length ? 'Not in a topic yet' : 'Notes', s.loose);
-  if (!s.topics.length && !s.loose.notes.length && !s.loose.files.length) out.push('*Nothing here yet: a folder in this subject for each topic, its notes in it.*', '');
-  return out.join('\n').replace(/\n+$/, '\n');
+  const first = show && semesters.find((x) => samePeriod(x.name, show));
+  if (first) view(first.name, first.path);
+  view('All');
+  for (const x of semesters) if (x !== first) view(x.name, x.path);
+  out.push('  - type: table', '    name: "Written lately"', '    limit: 15', '    order:', '      - file.name', '      - formula.unit', '      - file.mtime',
+    '    sort:', '      - property: file.mtime', '        direction: DESC');
+  return out.join('\n') + '\n';
 }
 // the master page: every subject (a row each), and the notes written last
 // A folder for a part of the year in a subject: Sem 1, Semester 2, Term 3, Trimester 1.
@@ -4439,16 +4444,7 @@ module.exports = class LinedPaperPages extends Plugin {
       if (t) titles[folder] = t; else delete titles[folder];
       named = true;
     };
-    if (map.topics) {
-      // (the topics' headings, in order: the first ones on the page)
-      const heads = [...text.matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1]).slice(0, map.topics.length);
-      if (heads.length === map.topics.length) map.topics.forEach((p, i) => take(p, heads[i]));
-      // (the units' headings, "### Unit 1 - Born a Crime", in order)
-      const units = [...text.matchAll(/^###\s+(.+?)\s*$/gm)].map((m) => m[1]);
-      if (map.units && units.length === map.units.length) map.units.forEach((p, i) => take(p, units[i]));
-      const h1 = /^#\s+(.+?)\s*$/m.exec(text);
-      if (h1) take(map.subject, h1[1]);
-    } else if (map.subjects) {
+    if (map.subjects) {
       // (the master's table: a row for each subject, its name the link's text)
       const rows = [...text.matchAll(/^\|\s*\[\[[^\]|]*?\\?\|([^\]]*)\]\]\s*\|/gm)].map((m) => m[1]);
       if (rows.length === map.subjects.length) map.subjects.forEach((p, i) => take(p, rows[i]));
@@ -4458,8 +4454,8 @@ module.exports = class LinedPaperPages extends Plugin {
     this.scheduleSubjects();
     return true;
   }
-  // Every subject's contents page and the master page, written where they differ (Settings: Contents
-  // pages for subjects). The notes are listed by topic, in date order (the date in their properties
+  // The master page, and each subject's base, written where they differ (Settings: Master page and a
+  // base for each subject). The notes are counted by topic, in date order (the date in their properties
   // or name, else when last written), with how many questions each has.
   async writeSubjectContents() {
     const app = this.app, v = app.vault;
@@ -4470,8 +4466,8 @@ module.exports = class LinedPaperPages extends Plugin {
     const canvasPath = this.subjectsCanvasPath(entries);
     const recent = [], label = (n) => this.folderLabel(n), pages = {}, show = this.subjectsShow();
     // (the semesters there are, for the master's switch: every subject's semester folders)
-    const periods = [];
-    for (const s of folderTree(entries, root).children) for (const c of s.children || []) if (c.folder && PERIOD_RE.test(c.name) && !periods.some((p) => samePeriod(p, c.name))) periods.push(c.name);
+    const periods = [], rawTree = folderTree(entries, root);
+    for (const s of rawTree.children) for (const c of s.children || []) if (c.folder && PERIOD_RE.test(c.name) && !periods.some((p) => samePeriod(p, c.name))) periods.push(c.name);
     const write = async (path, text) => {
       const f = v.getAbstractFileByPath(path);
       if (!f) await v.create(path, text);
@@ -4484,7 +4480,7 @@ module.exports = class LinedPaperPages extends Plugin {
     };
     const rows = [];
     for (const s of subjects) {
-      const page = this.ownPagePath(s.path, s.name);
+      const page = this.subjectBasePath(s);
       const note = async (n, where, topic = '') => {
         const f = v.getAbstractFileByPath(n.path);
         const fm = (f && (app.metadataCache.getFileCache(f) || {}).frontmatter) || {};
@@ -4521,8 +4517,14 @@ module.exports = class LinedPaperPages extends Plugin {
       const loose = { notes: [], files: [] };
       for (const c of s.children.filter((x) => !x.folder)) { if (c.ext === 'md') loose.notes.push(await note(c, '')); else loose.files.push(c); }
       order(loose);
-      await write(page, subjectContentsPage({ name: label(s), file: page.replace(/^.*\//, '').replace(/\.md$/, ''), master: masterPath, topics, loose, show }));
-      pages[page] = { subject: s.path, topics: s.children.filter((c) => c.folder).map((c) => c.path), units: topics.flatMap((t) => t.subs.map((u) => u.path)) };
+      // (its base: every folder in it with its title, its semesters, what is hidden)
+      const raw = rawTree.children.find((x) => x.path === s.path) || s;
+      const folders = [];
+      (function walk(n, chain) { for (const c of n.children) if (c.folder) { const l = chain.concat(label(c)); folders.push({ path: c.path, label: l.join(' › ') }); walk(c, l); } })(raw, []);
+      const semesters = raw.children.filter((c) => c.folder && PERIOD_RE.test(c.name)).map((c) => ({ name: c.name, path: c.path }));
+      const hid = (this.settings._hidden || []).filter((h) => h.startsWith(s.path + '/'));
+      await this.writeBase(page, subjectBase(s, folders, semesters, show, hid));
+      await this.dropOldContents(s);
       const all = [...topics.flatMap((t) => [...t.notes, ...t.subs.flatMap((u) => u.notes)]), ...loose.notes];
       const last = all.reduce((m, n) => Math.max(m, n.mtime || 0), 0);
       // (the units of the semester shown: in its folder, or the subject's own if it has no semesters)
@@ -4535,6 +4537,29 @@ module.exports = class LinedPaperPages extends Plugin {
     this.settings._pages = pages;
     await write(masterPath, subjectsMasterPage(rows, recent.filter((n) => n.mtime).slice(0, 10), v.getAbstractFileByPath(canvasPath) ? canvasPath : '', masterPath.replace(/^.*\//, '').replace(/\.md$/, ''), show, periods.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))));
     return masterPath;
+  }
+  // a subject's base: Subjects/English/English.base
+  subjectBasePath(s) { return `${s.path}/${s.name}.base`; }
+  // A base written where it is not there yet, or is still as the plugin last wrote it: one you have
+  // changed in Obsidian (columns, sorts, views) is yours, and left as it is.
+  async writeBase(path, text) {
+    const v = this.app.vault, f = v.getAbstractFileByPath(path);
+    const mine = this.settings._bases || (this.settings._bases = {});
+    if (!f) { await v.create(path, text); mine[path] = text; return; }
+    const now = await v.read(f);
+    if (now === text) { mine[path] = text; return; }
+    if (mine[path] !== undefined && now !== mine[path]) return;
+    await v.modify(f, text);
+    mine[path] = text;
+  }
+  // a subject's contents page from before (a base in its place now): to the trash
+  async dropOldContents(s) {
+    const v = this.app.vault;
+    for (const f of v.getMarkdownFiles()) {
+      if ((f.parent ? f.parent.path : '') !== s.path) continue;
+      if (((this.app.metadataCache.getFileCache(f) || {}).frontmatter || {}).format !== OWN_PAGE) continue;
+      await (v.trash ? v.trash(f, true) : v.delete(f)).catch(() => {});
+    }
   }
   // is this page open in a note's editing mode (source or Live Preview)?
   beingEdited(path) {
@@ -4570,7 +4595,7 @@ module.exports = class LinedPaperPages extends Plugin {
   // faded while "Show hidden" is on); the contents pages first (in the list; elsewhere, left out).
   subjectsTree(entries, root, { list = false, showHidden = false } = {}) {
     const hidden = new Set(this.settings._hidden || []), only = this.settings._only || {}, show = this.subjectsShow();
-    const own = (c) => !c.folder && this.isOwnPage(c.path);
+    const own = (c) => !c.folder && (this.isOwnPage(c.path) || (c.ext === 'base' && /\.base$/.test(c.path) && c.path === `${c.path.replace(/\/[^/]*$/, '')}/${c.path.replace(/\/[^/]*$/, '').replace(/^.*\//, '')}.base`));
     const shape = (n) => {
       let kids = n.children;
       const sem = show && n.depth === 0 && !only[n.path] && kids.some((c) => c.folder && PERIOD_RE.test(c.name)) ? kids.find((c) => c.folder && samePeriod(c.name, show)) || { children: [] } : null;
@@ -4620,7 +4645,7 @@ module.exports = class LinedPaperPages extends Plugin {
     const old = file ? await v.read(file) : '';
     const arrows = this.settings._arrowColours || {};
     const tree = this.subjectsTree(entries, root);
-    const text = subjectsCanvas(tree, old, (s) => canvasOfArrow(arrows[s.path]), (s) => (this.settings['contents-pages'] !== false ? this.ownPagePath(s.path, s.name) : ''), (n) => this.folderLabel(n));
+    const text = subjectsCanvas(tree, old, (s) => canvasOfArrow(arrows[s.path]), (s) => (this.settings['contents-pages'] !== false ? this.subjectBasePath(s) : ''), (n) => this.folderLabel(n));
     // (which page and which card is which folder, and each page's colour as written)
     const written = this.settings._canvasColours = {}, ids = this.settings._canvasIds = {};
     tree.children.filter((x) => x.folder).forEach((x, i) => {
@@ -6768,7 +6793,7 @@ module.exports.cueCardsNote = cueCardsNote;
 module.exports.formatCard = formatCard;
 module.exports.linkedPages = linkedPages;
 module.exports.hardBreaks = hardBreaks;
-Object.assign(module.exports, { folderTree, titled, titleFrom, subjectsCanvas, subjectContentsPage, subjectsMasterPage, arrowOfCanvas, canvasOfArrow, EXAMPLE_NOTE, TEXT_SIZES, tintMarks, COMMAND_ICONS, commandIcon, STUDY_VAULT, hotkeyText, HOTKEY_FAMILIES, SYMBOLS, MATH_TEMPLATES, scriptText, chemFormula, inMath, diagramPageText, mermaidBlocks, cardId, nextReview, cardDue, gapQuote, draftQuestion, outline, diagramFrom, aiPrompt, aiAnswer, cueGroups, topicIndex, plainText, BOX_DAYS });
+Object.assign(module.exports, { subjectBase, folderTree, titled, titleFrom, subjectsCanvas, subjectsMasterPage, arrowOfCanvas, canvasOfArrow, EXAMPLE_NOTE, TEXT_SIZES, tintMarks, COMMAND_ICONS, commandIcon, STUDY_VAULT, hotkeyText, HOTKEY_FAMILIES, SYMBOLS, MATH_TEMPLATES, scriptText, chemFormula, inMath, diagramPageText, mermaidBlocks, cardId, nextReview, cardDue, gapQuote, draftQuestion, outline, diagramFrom, aiPrompt, aiAnswer, cueGroups, topicIndex, plainText, BOX_DAYS });
 module.exports.fitOffscreen = fitOffscreen;
 module.exports.cardNewLine = cardNewLine;
 module.exports.textareaEditor = textareaEditor;

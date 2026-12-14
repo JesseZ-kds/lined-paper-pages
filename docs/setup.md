@@ -55,8 +55,8 @@ Then **the bookshelf icon** on the left (*Paper: subjects*) opens your subjects 
 | Default location for new notes | **Same folder as current file** | A new lesson goes in the unit you are in. |
 | Default location for new attachments | **In the folder specified below → Attachments** | Pasted pictures in one place. |
 | New link format | **Shortest path when possible** | |
-| Use [[Wikilinks]] | **on** | Definitions, quotes and the contents pages link with them. |
-| Automatically update internal links | **on** | Rename a note or folder and every link (and the contents pages) follows. |
+| Use [[Wikilinks]] | **on** | Definitions, quotes and the master page link with them. |
+| Automatically update internal links | **on** | Rename a note or folder and every link (and the master page) follows. |
 | Detect all file extensions | **on** | PDFs, slides and other files show in Subjects too. |
 | Confirm file deletion | **on** | |
 | Deleted files | **Move to system trash** (or Obsidian trash) | Nothing is lost by mistake. |
@@ -67,7 +67,7 @@ Then **the bookshelf icon** on the left (*Paper: subjects*) opens your subjects 
 | --- | --- | --- |
 | Base color scheme | **Adapt to system** (or Dark) | Lined paper follows it (*Settings → Lined Paper Pages → Light or dark paper* to fix one). |
 | Themes | **AnuPpuccin** | Its colours are used by Subjects, the arrows and the canvas. |
-| Show inline title | **on** | The contents pages use it as their title (lined-paper notes hide it: they have their own title bar). |
+| Show inline title | **on** | The master page uses it as its title (lined-paper notes hide it: they have their own title bar). |
 | Show tab title bar | **on** | |
 | CSS snippets | **off** for old *lined-paper* / *cornell-notes* snippets | The plugin has them built in; Obsidian tells you if one is still on. |
 
@@ -75,7 +75,7 @@ Then **the bookshelf icon** on the left (*Paper: subjects*) opens your subjects 
 
 | On | Off (not needed) |
 | --- | --- |
-| Templates (folder: **Templates**) · Canvas · Outline · Backlinks · Bookmarks · Page preview · Workspaces · Command palette · File explorer · Search | Daily notes (use a lesson note instead) · Random note · Slides · Publish · Sync (unless you pay for it) |
+| Templates (folder: **Templates**) · Canvas · **Bases** (a table of each subject's notes) · Outline · Backlinks · Bookmarks · Page preview · Workspaces · Command palette · File explorer · Search | Daily notes (use a lesson note instead) · Random note · Slides · Publish · Sync (unless you pay for it) |
 
 ### Hotkeys
 
@@ -114,7 +114,7 @@ Install **Style Settings** (Community plugins) to change AnuPpuccin's options, t
 | Toolbar | Toolbar · Where | **on** · top right (or a bottom corner) |
 | Subjects | Folder of your subjects | **Subjects** |
 | Subjects | Show only | empty (all), or **Sem 1** / **Sem 2** for the semester you are in |
-| Subjects | Contents pages for subjects | **on** |
+| Subjects | Master page and a base for each subject | **on** (and Bases on in Core plugins) |
 | Cue cards | Card size · Answers | Standard · on the back (double-sided) |
 | Revision and AI | Gemini API key | only if you want Ask AI (free key from Google AI Studio) |
 | What's new | Say which version is running each time | **off** (only once after an update) |

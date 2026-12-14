@@ -53,15 +53,14 @@ Attachments/              pictures you paste
   Sem 1 units straight under it (no Sem folders), and the master page is each subject with its units.
   "Sem 1", "Semester 1" and "sem1" are the same; a subject with no semester folders shows as it is.
 - What is shown is the same everywhere: the semester shown, a folder shown only, and what you hid
-  apply to the contents pages, the master and the canvas as to Subjects, and changing any of them
+  apply to the master page, the bases and the canvas as to Subjects, and changing any of them
   makes them all again.
 - A folder's folders take its colour (the theme's rainbow colour, and its arrow colour), a little
   darker at each level down, so they belong together but can be told apart.
-- The contents pages are listed first: the master at the top, each subject's at the top of it.
+- The master page is listed first, at the top; each subject's base first in the subject.
 - **Titles**: keep the folders short (Unit 1, Unit 2 …) and give each a title (*Born a Crime*): the
-  contents pages and the canvas then say *Unit 1 - Born a Crime*. Give it with **Title** on the
-  folder's menu, on a subject's contents page (type a unit's heading; or a subject's name in the
-  master's table), or on the canvas: type the card's heading (or a subject page's name) as *Unit 1 -
+  master, the bases and the canvas then say *Unit 1 - Born a Crime*. Give it with **Title** on the
+  folder's menu, on the master page (a subject's name in its table), or on the canvas: type the card's heading (or a subject page's name) as *Unit 1 -
   Born a Crime*, *Unit 1: Born a Crime* or just *Born a Crime*. Typing only *Unit 1* takes it off.
 - **Canvas** (the button at the top): `Subjects.canvas`, a page for each subject with a card of
   links for each topic or unit (a semester's units in a box named after it, each its own card). It is made again from the folders each time you open it from here; cards and
@@ -69,14 +68,16 @@ Attachments/              pictures you paste
   canvas (select it, the palette button) and that subject's arrow in Subjects takes it; choose an
   Arrow colour in Subjects and the page takes it.
 
-- **Contents pages**: each subject has one in its folder (`Subjects/English/English`): its topics,
-  each with its notes in date order (the date in a note's properties or name), how many questions
-  each has, the files kept there (PDFs, canvases …), and the notes not in a topic yet. The master,
-  `Subjects/Subjects`, has a row for each subject (topics, notes, questions, when last written), each
-  subject's topics, and the notes written last. All of them, and the canvas, are made again by
-  themselves a moment after anything in the subjects changes (a note written, added, moved or
-  renamed, a folder, a setting). A note of yours with the same name is never written over (the page
-  is then "English contents"). *Settings → Contents pages for subjects* turns them off.
+- **The master page**, `Subjects/Subjects`: a row for each subject (its base, topics, notes,
+  questions, when last written), each subject's units, and the notes written last; with Show: Sem 1,
+  only each subject and its units. Made again by itself a moment after anything in the subjects
+  changes.
+- **A base in each subject**, `Subjects/English/English.base` (Obsidian's Bases: turn on *Settings →
+  Core plugins → Bases*): a live table of the subject's notes, grouped by unit (with the units'
+  titles), with their date and when last written; a view for all, one for each semester (the
+  semester shown opens first) and *Written lately*. Sort, filter or add columns as you like: a base
+  you change is left as you made it. *Settings → Subjects → Master page and a base for each subject*
+  turns them off.
 
 (The folder of subjects: *Settings → Definitions, quotes and diagrams → Folder of your subjects*. It
 is found however it is written, also inside another folder; with none, your vault's own folders are

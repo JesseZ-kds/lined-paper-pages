@@ -24,7 +24,7 @@ summary). Reading view shows them as real A4 sheets that look exactly like the P
 - **Text sizes**: each kind of writing its own size (headings, lists, quotes, the cue column …),
   and a few words small, big or huge, all still on their lines.
 - **Subjects**: everything in your Subjects folder beside the files, as your theme draws the file
-  list (a section for each subject); a contents page for each subject and a master page over them,
+  list (a section for each subject); a master page over them and a base (a live table) in each subject,
   kept up to date; a canvas of quick links, a page for each subject.
 - **A settings page** for everything (sizes, fonts, colours, Cornell layout), also available in
   the Style Settings plugin.

@@ -107,7 +107,7 @@ test('the subjects canvas: a page for each subject, a card of links for each top
     assert.deepEqual(r.open, ['Subjects/Subjects.canvas', 'Subjects/Subjects.canvas']);
     assert.deepEqual(r.pages, [['Chemistry Higher Tier', 640, true], ['English', 640, true], ['History', 640, true], ['RS', 640, true]], 'a page for each subject');
     assert.equal(r.overlap, false, 'side by side');
-    assert.deepEqual(r.rs, ['', '# [[Subjects/RS/RS|RS]]', '## Beginning of Life\n- [[Subjects/RS/Beginning of Life/Abortion|Abortion]]\n- [[Subjects/RS/Beginning of Life/IVF|IVF]]', '## End of Life\n- [[Subjects/RS/End of Life/Euthanasia|Euthanasia]]', '## Other notes\n- [[Subjects/RS/Plan|Plan]]']);
+    assert.deepEqual(r.rs, ['', '# [[Subjects/RS/RS.base|RS]]', '## Beginning of Life\n- [[Subjects/RS/Beginning of Life/Abortion|Abortion]]\n- [[Subjects/RS/Beginning of Life/IVF|IVF]]', '## End of Life\n- [[Subjects/RS/End of Life/Euthanasia|Euthanasia]]', '## Other notes\n- [[Subjects/RS/Plan|Plan]]']);
     assert.deepEqual(r.kept, ['mine'], 'your own card kept');
     assert.deepEqual(r.edges, ['e1'], 'its line to a page kept (one to a card no longer there, not)');
   } finally {
@@ -274,103 +274,55 @@ test('the subjects canvas is the master of the colours: a page\'s colour changed
   }
 });
 
-test('contents pages: one in each subject (its topics, their notes in date order, questions), the master over them; a note of yours never written over; kept up to date', async () => {
-  const { page, context } = await openReading({ name: 'contents', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
+test('the master page and a base for each subject: the base a live table of its notes (by unit, a view for each semester); an old contents page taken away (a note of yours kept); a base you changed left as it is', async () => {
+  const { page, context } = await openReading({ name: 'bases', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
   try {
     await page.evaluate(FAKES);
     const r = await page.evaluate(async () => {
       const plugin = window.plugin;
       const cue = (q) => `>> [!cue]\n>> ${q}\n>\n>> [!notes]\n>> notes\n`;
       const { vault } = window.makeVault(plugin, {
-        'Subjects/RS/Beginning of Life/2026-11-19 Abortion.md': cue('Why?') + '\n' + cue('When?'),
-        'Subjects/RS/Beginning of Life/2026-11-12 IVF.md': cue('What is IVF?'),
-        'Subjects/RS/Beginning of Life/Characters/Sanctity.md': '---\ndate: 2026-11-01\n---\n# x',
+        'Subjects/RS/Sem 1/Unit 1/2026-11-19 Abortion.md': cue('Why?') + '\n' + cue('When?'),
+        'Subjects/RS/Sem 2/Unit 3/IVF.md': cue('What is IVF?'),
         'Subjects/RS/Plan.md': '# plan',
+        'Subjects/RS/RS.md': '---\nformat: contents\n---\nan old contents page',
         'Subjects/English/English.md': 'my own English page',
         'Subjects/English/Macbeth/Act 1.md': '# a',
         'Home.md': '',
       });
+      let trashed = []; vault.trash = async (f) => { trashed.push(f.path); delete vault.files[f.path]; };
       vault.files['Subjects/RS/Plan.md'].stat = { mtime: Date.now() };
-      vault.files['Subjects/English/Macbeth/Act 1.md'].stat = { mtime: Date.now() - 86400000 };
-      const entries = plugin.vaultEntries.bind(plugin);
-      plugin.vaultEntries = () => entries().concat([{ path: 'Subjects/RS/Beginning of Life/Timeline.pdf', folder: false }]);
+      plugin.settings._folderTitles = { 'Subjects/RS/Sem 1/Unit 1': 'Beginning of Life' };
+      plugin.settings._hidden = ['Subjects/RS/Plan.md'];
       const master = await plugin.writeSubjectContents();
-      const out = { master, files: Object.keys(vault.files).sort(), rs: vault.files['Subjects/RS/RS.md'].text, en: vault.files['Subjects/English/English contents.md'].text, mine: vault.files['Subjects/English/English.md'].text, top: vault.files['Subjects/Subjects.md'].text };
-      // made again: nothing changes, nothing written (and its own pages not listed in themselves)
-      let writes = 0; const mod = vault.modify; vault.modify = async (...a) => { writes++; return mod(...a); };
+      const out = { master, trashed, mine: vault.files['Subjects/English/English.md'] && vault.files['Subjects/English/English.md'].text,
+        base: vault.files['Subjects/RS/RS.base'].text, top: vault.files['Subjects/Subjects.md'].text, files: Object.keys(vault.files).filter((p) => p.endsWith('.base')).sort() };
+      // made again: nothing changes, nothing written
+      let writes = 0; const mod = vault.modify; vault.modify = async (...x) => { writes++; return mod(...x); };
       await plugin.writeSubjectContents();
       out.again = writes;
-      // a new note: the subject's page and the master change
-      await vault.create('Subjects/RS/Beginning of Life/2026-11-26 Embryo.md', '# e');
+      // a base changed in Obsidian (a column added): left as it is
+      vault.files['Subjects/RS/RS.base'].text += '# mine\n';
+      plugin.settings._folderTitles['Subjects/RS/Sem 2/Unit 3'] = 'IVF';
       await plugin.writeSubjectContents();
-      out.added = /Embryo/.test(vault.files['Subjects/RS/RS.md'].text) && /\| \[\[Subjects\/RS\/RS\\\|RS\]\] \| 1 \| 5 \|/.test(vault.files['Subjects/Subjects.md'].text);
-      // the canvas: each subject's title links its contents page; the contents pages are not among its notes
-      await plugin.openSubjectsCanvas(true);
-      const canvas = JSON.parse(vault.files['Subjects/Subjects.canvas'].text);
-      out.canvas = canvas.nodes.filter((n) => /-title$/.test(n.id)).map((n) => n.text);
-      out.canvasOwn = /RS\/RS\||English contents|Subjects\/Subjects\|/.test(canvas.nodes.filter((n) => /-box-/.test(n.id)).map((n) => n.text).join('\n'));
-      // what is kept up to date: changes in the subjects folder, not elsewhere or its own pages
-      let n = 0; const was = window.setTimeout; window.setTimeout = (f, ms) => { n++; return 0; };
-      let reads = 0; const pe = plugin.schedulePageEdit; plugin.schedulePageEdit = () => { reads++; };
-      plugin.scheduleSubjects('Home.md'); plugin.scheduleSubjects('Subjects/RS/RS.md'); out.ignored = n; out.reads = reads;
-      plugin.schedulePageEdit = pe;
-      plugin.scheduleSubjects('Subjects/RS/Plan.md'); plugin.scheduleSubjects(); out.scheduled = n;
-      window.setTimeout = was;
+      out.kept = /# mine/.test(vault.files['Subjects/RS/RS.base'].text);
+      // Sem 2 shown: the English base (not changed by you) opens on... no semesters: All; RS's left alone
+      await plugin.setSubjectsShow('Sem 2');
+      out.englishViews = (vault.files['Subjects/English/English.base'].text.match(/name: "[^"]+"/g) || []);
       return out;
     });
     assert.equal(r.master, 'Subjects/Subjects.md');
-    assert.equal(r.mine, 'my own English page', 'a note of yours with the name: never written over');
-    assert.equal(r.rs, `---
-format: contents
----
-[[Subjects/Subjects|↑ Subjects]] · 1 topic · 4 notes · 3 questions
-
-## Beginning of Life
-
-- [[Subjects/RS/Beginning of Life/2026-11-12 IVF|2026-11-12 IVF]] · 2026-11-12 · 1 question
-- [[Subjects/RS/Beginning of Life/2026-11-19 Abortion|2026-11-19 Abortion]] · 2026-11-19 · 2 questions
-- [[Subjects/RS/Beginning of Life/Timeline.pdf|Timeline]] · PDF
-
-### Characters
-
-- [[Subjects/RS/Beginning of Life/Characters/Sanctity|Sanctity]] · 2026-11-01
-
-## Not in a topic yet
-
-- [[Subjects/RS/Plan|Plan]]
-`);
-    assert.equal(r.en, '---\nformat: contents\n---\n# English\n\n[[Subjects/Subjects|↑ Subjects]] · 1 topic · 2 notes\n\n## Macbeth\n\n- [[Subjects/English/Macbeth/Act 1|Act 1]]\n\n## Not in a topic yet\n\n- [[Subjects/English/English|English]]\n', 'beside your own English page (listed, as yours), as "English contents"');
-    assert.equal(r.top, `---
-format: contents
----
-2 subjects · 6 notes
-
-| Subject | Topics | Notes | Questions | Last written |
-| --- | --- | --- | --- | --- |
-| [[Subjects/English/English contents\\|English]] | 1 | 2 | 0 | ${new Date(Date.now() - 86400000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)} |
-| [[Subjects/RS/RS\\|RS]] | 1 | 4 | 3 | ${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)} |
-
-## English
-
-- Macbeth (1)
-
-## RS
-
-- Beginning of Life (3)
-  - Characters (1)
-
-## Written last
-
-- [[Subjects/RS/Plan|Plan]] · RS · ${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}
-- [[Subjects/English/Macbeth/Act 1|Act 1]] · English › Macbeth · ${new Date(Date.now() - 86400000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}
-`);
-    assert.equal(r.again, 0, 'made again with nothing changed: nothing written');
-    assert.ok(r.added, 'a new note: on its subject\'s page and in the master');
-    assert.deepEqual(r.canvas, ['# [[Subjects/English/English contents|English]]', '# [[Subjects/RS/RS|RS]]'], 'the canvas titles link the contents pages');
-    assert.equal(r.canvasOwn, false, 'the contents pages are not listed as notes');
-    assert.equal(r.ignored, 0, 'not made again for a change outside the subjects, or to its own pages');
-    assert.equal(r.reads, 1, 'its own page changed: read for names typed on it');
-    assert.equal(r.scheduled, 2, 'for a change in the subjects, or a setting');
+    assert.deepEqual(r.trashed, ['Subjects/RS/RS.md'], 'the old contents page taken away');
+    assert.equal(r.mine, 'my own English page', 'a note of yours with the name: kept');
+    assert.deepEqual(r.files, ['Subjects/English/English.base', 'Subjects/RS/RS.base'], 'a base in each subject');
+    assert.match(r.base, /^filters:\n  and:\n    - file.inFolder\("Subjects\/RS"\)\n    - file.ext == "md"\n    - not:\n        - "file.path == \\"Subjects\/RS\/Plan.md\\""\n/, 'its notes, what is hidden left out');
+    assert.match(r.base, /file\.inFolder\(\\"Subjects\/RS\/Sem 1\/Unit 1\\"\), \\"Sem 1 › Unit 1 - Beginning of Life\\"/, 'a unit with its semester and its title');
+    assert.deepEqual(r.base.match(/name: "[^"]+"/g), ['name: "All"', 'name: "Sem 1"', 'name: "Sem 2"', 'name: "Written lately"'], 'a view for all, each semester, and the notes written lately');
+    assert.match(r.base, /    groupBy:\n      property: formula.unit\n/, 'grouped by unit');
+    assert.match(r.top, /\| \[\[Subjects\/RS\/RS.base\\\|RS\]\] \| 2 \| 2 \| 3 \|/, 'the master links each subject\'s base');
+    assert.equal(r.again, 0, 'nothing written when nothing changed');
+    assert.equal(r.kept, true, 'a base you changed: left as you made it');
+    assert.deepEqual(r.englishViews, ['name: "All"', 'name: "Written lately"']);
   } finally {
     await context.close();
   }
@@ -396,7 +348,7 @@ test('a folder\'s title: "Unit 1" shown as "Unit 1 - Born a Crime" on the conten
       out.scheduled = scheduled;
       await plugin.openSubjectsCanvas(true);
       await flush();
-      out.page = vault.files['Subjects/English/English.md'].text.split('\n').filter((l) => l.startsWith('## '));
+      out.page = (vault.files['Subjects/English/English.base'].text.match(/\\"Unit \d[^\\]*\\"/g) || []).map((x) => x.replace(/\\"/g, ''));
       out.master = vault.files['Subjects/Subjects.md'].text.split('\n').filter((l) => /^- Unit/.test(l));
       const canvas = () => JSON.parse(vault.files['Subjects/Subjects.canvas'].text);
       out.cards = canvas().nodes.filter((n) => /-box-/.test(n.id)).map((n) => n.text.split('\n')[0]);
@@ -421,7 +373,7 @@ test('a folder\'s title: "Unit 1" shown as "Unit 1 - Born a Crime" on the conten
     });
     assert.deepEqual(r.titles1, { 'Subjects/English/Unit 1': 'Born a Crime' });
     assert.equal(r.scheduled, 1, 'the pages made again');
-    assert.deepEqual(r.page, ['## Unit 1 - Born a Crime', '## Unit 2'], 'the subject\'s contents page');
+    assert.deepEqual(r.page, ['Unit 2', 'Unit 1 - Born a Crime'], 'the subject\'s base: its units, with their titles');
     assert.deepEqual(r.master, ['- Unit 1 - Born a Crime (1)', '- Unit 2 (1)'], 'the master');
     assert.deepEqual(r.cards, ['## Unit 1 - Born a Crime', '## Unit 2', '## Cold War'], 'the canvas');
     assert.equal(r.changed, true);
@@ -435,7 +387,7 @@ test('a folder\'s title: "Unit 1" shown as "Unit 1 - Born a Crime" on the conten
   }
 });
 
-test('an empty folder stays closed in Subjects; a subject\'s units with no notes yet are listed on its contents page', async () => {
+test('an empty folder stays closed in Subjects; a subject\'s units with no notes yet are listed on the master page', async () => {
   const { page, context } = await openReading({ name: 'empty', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
   try {
     await page.evaluate(FAKES);
@@ -451,11 +403,11 @@ test('an empty folder stays closed in Subjects; a subject\'s units with no notes
       unit().click();
       out.still = unit().parentElement.classList.contains('is-collapsed');
       await plugin.writeSubjectContents();
-      out.page = vault.files['Subjects/Science/Science.md'].text;
+      out.page = vault.files['Subjects/Subjects.md'].text.split('## Science')[1];
       return out;
     });
     assert.deepEqual([r.closed, r.arrow, r.children, r.still], [true, true, false, true], 'closed, its arrow closed, no list under it, and a click does not open it onto nothing');
-    assert.equal(r.page, '---\nformat: contents\n---\n[[Subjects/Subjects|↑ Subjects]] · 2 topics · 0 notes\n\n## Unit 1\n\n*No notes yet*\n\n## Unit 2\n\n*No notes yet*\n', 'its units listed, no heading repeating the page\'s name');
+    assert.equal(r.page, '\n\n- Unit 1 (0)\n- Unit 2 (0)\n', 'its units listed on the master, with no notes yet');
   } finally {
     await context.close();
   }
@@ -520,47 +472,36 @@ test('Subjects: hide a file or folder (and show it again); a folder showing only
   }
 });
 
-test('a contents page edited by you: a unit\'s heading, or a subject\'s name in the master\'s table, is that folder\'s title; a renamed contents page is kept (never a second)', async () => {
+test('the master page edited by you: a subject\'s name typed in its table is that folder\'s title (everything follows); a renamed master page is kept (never a second)', async () => {
   const { page, context } = await openReading({ name: 'edits', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
   try {
     await page.evaluate(FAKES);
     const r = await page.evaluate(async () => {
       const plugin = window.plugin;
-      const { vault } = window.makeVault(plugin, { 'Subjects/Science/Unit 1/Cells.md': '# a', 'Subjects/Science/Unit 2/Forces.md': '# b', 'Subjects/English/Unit 1/Act 1.md': '# c' });
+      const { vault } = window.makeVault(plugin, { 'Subjects/Science/Unit 1/Cells.md': '# a', 'Subjects/English/Unit 1/Act 1.md': '# c' });
       let scheduled = 0; plugin.scheduleSubjects = () => { scheduled++; };
       await plugin.writeSubjectContents();
       const out = {};
-      // on Subjects/Science/Science: Unit 2's heading typed
-      const sci = 'Subjects/Science/Science.md';
-      vault.files[sci].text = vault.files[sci].text.replace('## Unit 2', '## Unit 2 - Forces and Motion');
-      out.edited = await plugin.pageEdited(sci);
-      out.titles = { ...plugin.settings._folderTitles };
-      out.scheduled = scheduled;
-      out.same = await plugin.pageEdited(sci);
-      // on the master: English's name in the table
       const top = 'Subjects/Subjects.md';
       vault.files[top].text = vault.files[top].text.replace('\\|English]]', '\\|English - Year 10]]');
-      await plugin.pageEdited(top);
-      out.titles2 = { ...plugin.settings._folderTitles };
+      out.edited = await plugin.pageEdited(top);
+      out.titles = { ...plugin.settings._folderTitles };
+      out.scheduled = scheduled;
+      out.same = await plugin.pageEdited(top);
       await plugin.writeSubjectContents();
-      out.page = vault.files[sci].text.split('\n').filter((l) => /^#/.test(l));
-      out.english = vault.files['Subjects/English/English.md'].text.split('\n')[3];
-      // the Science contents page renamed: kept, written to, no second one
-      const f = vault.files[sci]; delete vault.files[sci]; f.path = 'Subjects/Science/Science Year 10.md'; f.basename = 'Science Year 10'; vault.files[f.path] = f;
+      out.row = (vault.files[top].text.match(/^\| \[\[Subjects\/English[^\n]*/m) || [''])[0];
+      // the master renamed: kept, written to, no second one
+      const f = vault.files[top]; delete vault.files[top]; f.path = 'Subjects/My subjects.md'; f.basename = 'My subjects'; f.parent = { path: 'Subjects' }; vault.files[f.path] = f;
       await plugin.writeSubjectContents();
-      out.files = Object.keys(vault.files).filter((p) => p.startsWith('Subjects/Science/') && p.split('/').length === 3).sort();
-      out.renamedPage = vault.files['Subjects/Science/Science Year 10.md'].text.split('\n')[3];
+      out.files = Object.keys(vault.files).filter((p) => p.split('/').length === 2 && p.endsWith('.md')).sort();
       return out;
     });
     assert.equal(r.edited, true);
-    assert.deepEqual(r.titles, { 'Subjects/Science/Unit 2': 'Forces and Motion' }, 'a unit\'s heading typed: its title');
+    assert.deepEqual(r.titles, { 'Subjects/English': 'Year 10' }, 'a subject\'s name typed in the master\'s table: its title');
     assert.equal(r.scheduled, 1, 'everything made again');
     assert.equal(r.same, false, 'nothing more');
-    assert.deepEqual(r.titles2, { 'Subjects/Science/Unit 2': 'Forces and Motion', 'Subjects/English': 'Year 10' }, 'a subject\'s name typed in the master\'s table');
-    assert.deepEqual(r.page, ['## Unit 1', '## Unit 2 - Forces and Motion']);
-    assert.equal(r.english, '# English - Year 10', 'the subject\'s own page says its title');
-    assert.deepEqual(r.files, ['Subjects/Science/Science Year 10.md'], 'the renamed page kept; no second one made');
-    assert.match(r.renamedPage, /^\[\[Subjects\/Subjects\|↑ Subjects\]\]|^# Science/, 'still written');
+    assert.match(r.row, /^\| \[\[Subjects\/English\/English.base\\\|English - Year 10\]\]/, 'the master says it');
+    assert.deepEqual(r.files, ['Subjects/My subjects.md'], 'the renamed master kept; no second one made');
   } finally {
     await context.close();
   }
@@ -604,16 +545,16 @@ show: Sem 1
 ---
 Show: [All](obsidian://lined-paper-subjects?show=) · **Sem 1** · [Sem 2](obsidian://lined-paper-subjects?show=Sem%202)
 
-## [[Subjects/English/English|English]]
+## [[Subjects/English/English.base|English]]
 
 - Unit 1
 - Unit 2
 
-## [[Subjects/History/History|History]]
+## [[Subjects/History/History.base|History]]
 
 - Unit 1
 
-## [[Subjects/Maths/Maths|Maths]]
+## [[Subjects/Maths/Maths.base|Maths]]
 
 - Unit 1
 - Unit 2
@@ -626,7 +567,7 @@ Show: [All](obsidian://lined-paper-subjects?show=) · **Sem 1** · [Sem 2](obsid
   }
 });
 
-test('everything shows the same: the semester shown, a folder shown only, and what is hidden, on the contents pages and the canvas as in Subjects; a change remakes them all', async () => {
+test('everything shows the same: the semester shown, a folder shown only, and what is hidden, in the bases, the master and the canvas as in Subjects; a change remakes them all', async () => {
   const { page, context } = await openReading({ name: 'sync', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
   try {
     await page.evaluate(FAKES);
@@ -636,28 +577,22 @@ test('everything shows the same: the semester shown, a folder shown only, and wh
         'Subjects/English/Sem 1/Unit 1/Chapter 1.md': '# a', 'Subjects/English/Sem 1/Unit 2/Poem.md': '# b', 'Subjects/English/Sem 2/Unit 3/Play.md': '# c',
         'Subjects/Maths/Unit 1/Algebra.md': '# d', 'Subjects/Maths/Unit 2/Geometry.md': '# e',
       });
-      const heads = (p) => vault.files[p].text.split('\n').filter((l) => /^## /.test(l));
+      const views = (p) => (vault.files[p].text.match(/name: "[^"]+"/g) || []).map((x) => x.slice(7, -1));
       const cards = () => JSON.parse(vault.files['Subjects/Subjects.canvas'].text).nodes.filter((n) => /-box-/.test(n.id)).map((n) => n.text.split('\n')[0]);
       const out = {};
       await plugin.writeSubjectContents(); await plugin.openSubjectsCanvas(false) || await plugin.openSubjectsCanvas(true);
-      out.all = [heads('Subjects/English/English.md'), cards()];
+      out.all = [views('Subjects/English/English.base'), cards()];
       await plugin.setSubjectsShow('Sem 1');
-      out.sem1 = [heads('Subjects/English/English.md'), vault.files['Subjects/English/English.md'].text.split('\n')[3], cards()];
-      // a unit hidden: gone from the pages and the canvas too (once made again)
+      out.sem1 = [views('Subjects/English/English.base'), cards()];
+      // a unit hidden: gone from the base, the master and the canvas too (once made again)
       plugin.settings._hidden = ['Subjects/Maths/Unit 2'];
       await plugin.writeSubjectContents(); await plugin.openSubjectsCanvas(false);
-      out.hidden = [heads('Subjects/Maths/Maths.md'), cards(), /Unit 2/.test(vault.files['Subjects/Subjects.md'].text.split('## [[Subjects/Maths')[1])];
-      // a title typed on the page of a unit shown in Sem 1: the right folder takes it
-      const f = 'Subjects/English/English.md';
-      vault.files[f].text = vault.files[f].text.replace('## Unit 2', '## Unit 2 - Poetry');
-      await plugin.pageEdited(f);
-      out.title = plugin.settings._folderTitles;
+      out.hidden = [/not:\n        - file.inFolder\("Subjects\/Maths\/Unit 2"\)/.test(vault.files['Subjects/Maths/Maths.base'].text), cards(), /Unit 2/.test(vault.files['Subjects/Subjects.md'].text.split('## [[Subjects/Maths')[1])];
       return out;
     });
-    assert.deepEqual(r.all, [['## Sem 1', '## Sem 2'], ['## Unit 1', '## Unit 2', '## Unit 3', '## Unit 1', '## Unit 2']], 'All: the semesters on the page; on the canvas, every unit a card (in its semester\'s box)');
-    assert.deepEqual(r.sem1, [['## Unit 1', '## Unit 2'], '[[Subjects/Subjects|↑ Subjects]] · Sem 1 · 2 topics · 2 notes', ['## Unit 1', '## Unit 2', '## Unit 1', '## Unit 2']], 'Sem 1: its units on the subject\'s page and on the canvas, as in Subjects');
-    assert.deepEqual(r.hidden, [['## Unit 1'], ['## Unit 1', '## Unit 2', '## Unit 1'], false], 'hidden: left out of the pages and the canvas');
-    assert.deepEqual(r.title, { 'Subjects/English/Sem 1/Unit 2': 'Poetry' });
+    assert.deepEqual(r.all, [['All', 'Sem 1', 'Sem 2', 'Written lately'], ['## Unit 1', '## Unit 2', '## Unit 3', '## Unit 1', '## Unit 2']], 'All: the base opens on all; on the canvas, every unit a card (in its semester\'s box)');
+    assert.deepEqual(r.sem1, [['Sem 1', 'All', 'Sem 2', 'Written lately'], ['## Unit 1', '## Unit 2', '## Unit 1', '## Unit 2']], 'Sem 1: the base opens on Sem 1; the canvas its units, as in Subjects');
+    assert.deepEqual(r.hidden, [true, ['## Unit 1', '## Unit 2', '## Unit 1'], false], 'hidden: left out of the base, the master and the canvas');
   } finally {
     await context.close();
   }
@@ -690,7 +625,7 @@ test('a folder\'s folders in its colour, a little darker at each level down (the
   }
 });
 
-test('All shown: a semester\'s units on its subject\'s page (### each, empty ones too), on the master and on the canvas, not "Nothing here yet"; a unit\'s title typed on its heading', async () => {
+test('All shown: a semester\'s units on the master and on the canvas (empty ones too), not "Nothing here yet"; a unit\'s or a semester\'s title typed on the canvas', async () => {
   const { page, context } = await openReading({ name: 'units', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
   try {
     await page.evaluate(FAKES);
@@ -701,7 +636,7 @@ test('All shown: a semester\'s units on its subject\'s page (### each, empty one
         .map((path) => ({ path, folder: true })).concat([{ path: 'Subjects/Science/Sem 1/Unit 2/Cells.md', folder: false }]);
       await plugin.writeSubjectContents();
       await plugin.openSubjectsCanvas(true);
-      const out = { page: vault.files['Subjects/Science/Science.md'].text, master: vault.files['Subjects/Subjects.md'].text.split('## Science')[1],
+      const out = { master: vault.files['Subjects/Subjects.md'].text.split('## Science')[1],
         cards: JSON.parse(vault.files['Subjects/Subjects.canvas'].text).nodes.filter((n) => /-box-/.test(n.id)).map((n) => n.text) };
       const nodes = JSON.parse(vault.files['Subjects/Subjects.canvas'].text).nodes, cardsN = nodes.filter((n) => /-box-/.test(n.id));
       const inside = (g, c) => c.x >= g.x && c.x + c.width <= g.x + g.width && c.y >= g.y && c.y + c.height <= g.y + g.height;
@@ -713,46 +648,19 @@ test('All shown: a semester\'s units on its subject\'s page (### each, empty one
       vault.files['Subjects/Subjects.canvas'].text = JSON.stringify(d);
       await plugin.canvasColoursChanged(vault.files['Subjects/Subjects.canvas']);
       out.canvasTitles = { ...plugin.settings._folderTitles };
-      await plugin.writeSubjectContents();   // (as a moment after the canvas changed: the pages follow)
-      const f = 'Subjects/Science/Science.md';
-      vault.files[f].text = vault.files[f].text.replace('### Unit 1', '### Unit 1 - Biology');
-      await plugin.pageEdited(f);
-      out.title = plugin.settings._folderTitles;
       return out;
     });
-    assert.equal(r.page, `---
-format: contents
----
-[[Subjects/Subjects|↑ Subjects]] · 2 topics · 1 note
-
-## Sem 1
-
-### Unit 1
-
-*No notes yet*
-
-### Unit 2
-
-- [[Subjects/Science/Sem 1/Unit 2/Cells|Cells]]
-
-## Sem 2
-
-### Unit 3
-
-*No notes yet*
-`, 'each semester with its units, empty ones too');
     assert.equal(r.master, '\n\n- Sem 1 (1)\n  - Unit 1 (0)\n  - Unit 2 (1)\n- Sem 2 (0)\n  - Unit 3 (0)\n', 'the master: the semesters with their units');
     assert.deepEqual(r.cards, ['## Unit 1\n*Nothing here yet*', '## Unit 2\n- [[Subjects/Science/Sem 1/Unit 2/Cells|Cells]]', '## Unit 3\n*Nothing here yet*'], 'the canvas: every unit a card of its own, as big as any other');
     assert.deepEqual(r.boxes, [['Sem 1', [0, 1]], ['Sem 2', [2]]], 'each semester a box named after it, its units\' cards inside it');
     assert.deepEqual(r.widths, [560], 'all the same size');
     assert.deepEqual(r.canvasTitles, { 'Subjects/Science/Sem 2/Unit 3': 'Space', 'Subjects/Science/Sem 2': 'Physics' }, 'typed on the canvas: a unit\'s card, a semester\'s box');
-    assert.deepEqual(r.title, { 'Subjects/Science/Sem 2/Unit 3': 'Space', 'Subjects/Science/Sem 2': 'Physics', 'Subjects/Science/Sem 1/Unit 1': 'Biology' }, 'a unit\'s title typed on its heading');
   } finally {
     await context.close();
   }
 });
 
-test('a contents page open in editing mode is not written under your cursor (no "modified externally"): it is written once you are no longer editing it', async () => {
+test('the master page open in editing mode is not written under your cursor (no "modified externally"): it is written once you are no longer editing it', async () => {
   const { page, context } = await openReading({ name: 'editing', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
   try {
     await page.evaluate(FAKES);
@@ -760,18 +668,18 @@ test('a contents page open in editing mode is not written under your cursor (no 
       const plugin = window.plugin;
       const { vault } = window.makeVault(plugin, { 'Subjects/RS/Unit 1/Abortion.md': '# a' });
       await plugin.writeSubjectContents();
-      const p = 'Subjects/RS/RS.md';
+      const p = 'Subjects/Subjects.md';
       let mode = 'source';
       plugin.app.workspace.getLeavesOfType = (t) => (t === 'markdown' ? [{ view: { file: { path: p }, getMode: () => mode } }] : []);
       await vault.create('Subjects/RS/Unit 1/IVF.md', '# b');
       await plugin.writeSubjectContents();
-      const out = { editing: /IVF/.test(vault.files[p].text), waiting: plugin._pagesWaiting, master: /Unit 1 \(2\)/.test(vault.files['Subjects/Subjects.md'].text) };
+      const out = { editing: /Unit 1 \(2\)/.test(vault.files[p].text), waiting: plugin._pagesWaiting };
       mode = 'preview';
       await plugin.writeSubjectContents();
-      out.reading = /IVF/.test(vault.files[p].text);
+      out.reading = /Unit 1 \(2\)/.test(vault.files[p].text);
       return out;
     });
-    assert.deepEqual(r, { editing: false, waiting: true, master: true, reading: true }, 'held back while edited (the other pages written), then written');
+    assert.deepEqual(r, { editing: false, waiting: true, reading: true }, 'held back while edited, then written');
   } finally {
     await context.close();
   }
