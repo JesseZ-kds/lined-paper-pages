@@ -84,37 +84,49 @@ test('the date property is shown in the title bar\'s corner, not written in the 
   }
 });
 
-test('a date opens its day: click the date in a title bar, that day\'s daily note opens (as the Calendar plugin names it: the daily notes\' folder, format and template), made if it is not there', async () => {
+test('dates on the calendar: each dated page linked to its title from its day\'s daily note (the Calendar plugin\'s); a date changed or taken away, or a note moved: its link goes, and a daily note made only for it is deleted', async () => {
   const { page, context } = await openReading(note, { theme: 'theme-light' });
   try {
     const r = await page.evaluate(async () => {
       const pl = window.plugin;
-      const files = { 'Templates/Day.md': { path: 'Templates/Day.md', text: '# {{title}}\nDate: {{date}}\n' } };
-      let opened = null, picker = false;
-      pl.app.internalPlugins = { getPluginById: (id) => (id === 'daily-notes' ? { instance: { options: { format: 'YYYY-MM-DD', folder: 'Daily', template: 'Templates/Day' } } } : null) };
-      pl.app.vault = { ...(pl.app.vault || {}), getAbstractFileByPath: (p) => files[p] || null, read: async (f) => f.text,
-        createFolder: async (p) => { files[p] = { path: p, children: [] }; }, create: async (p, text) => (files[p] = { path: p, text }) };
-      pl.app.workspace = pl.app.workspace || {};
-      pl.app.workspace.getLeaf = () => ({ openFile: async (f) => { opened = f.path; } });
-      pl.editDate = () => { picker = true; };
-      pl.noteDateInfo = () => ({ file: {}, key: 'date', value: '2026-10-26' });
-      document.addEventListener('click', (e) => pl.onDateClick(e), true);
-      const view = document.querySelector('.markdown-preview-view');
-      pl.layout(view, pl.states.get(view));
-      const d = view.querySelector('.lp-prop-date');
-      d.click();
-      for (let i = 0; i < 20 && !opened; i++) await new Promise((res) => setTimeout(res, 20));
-      const out = { shown: d.textContent, opened, text: files['Daily/2026-10-26.md'] && files['Daily/2026-10-26.md'].text, picker };
-      // Shift + click: change the date instead
-      d.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
-      out.shiftPicker = picker;
+      const files = {}, meta = {};
+      const put = (path, text) => (files[path] = { path, text, name: path.replace(/^.*\//, ''), basename: path.replace(/^.*\//, '').replace(/\.md$/, '') });
+      put('Templates/Day.md', '# {{title}}\n');
+      put('Daily/2026-10-28.md', 'my own words\n');
+      const lesson = (fm, titles) => { put('Lesson.md', '# x'); meta['Lesson.md'] = { frontmatter: fm, headings: titles.map((h) => ({ heading: h, level: 1 })) }; };
+      lesson({ cssclasses: ['lined-paper', 'cornell'], date: '2026-10-26', 'page-dates': ['What is life? — 2026-10-28'] }, ['Lesson', 'What is life?', 'No date']);
+      put('Plain.md', '#'); meta['Plain.md'] = { frontmatter: { date: '2026-10-26' }, headings: [] };
+      let trashed = [];
+      pl.app.vault = {
+        getMarkdownFiles: () => Object.values(files).filter((f) => !f.path.startsWith('Daily/') && !f.path.startsWith('Templates/')),
+        getAbstractFileByPath: (p) => files[p] || null, read: async (f) => f.text,
+        createFolder: async () => {}, create: async (p, text) => put(p, text), modify: async (f, text) => { f.text = text; },
+        trash: async (f) => { trashed.push(f.path); delete files[f.path]; },
+      };
+      pl.app.metadataCache = { getFileCache: (f) => meta[f.path] || null };
+      pl.app.internalPlugins = { getPluginById: (id) => (id === 'daily-notes' ? { instance: { options: { folder: 'Daily', template: 'Templates/Day' } } } : null) };
+      pl.saveData = async () => {};
+      pl.settings._calendar = {}; pl.settings._calendarMade = {};
+      await pl.syncCalendar();
+      const out = { d26: files['Daily/2026-10-26.md'] && files['Daily/2026-10-26.md'].text, d28: files['Daily/2026-10-28.md'].text };
+      // the page's date changed (28 → 30), the note's date taken away
+      lesson({ cssclasses: ['lined-paper'], 'page-dates': ['What is life? — 2026-10-30'] }, ['Lesson', 'What is life?', 'No date']);
+      await pl.syncCalendar();
+      out.after = { d26: files['Daily/2026-10-26.md'] ? 'there' : 'gone', d28: files['Daily/2026-10-28.md'].text, d30: files['Daily/2026-10-30.md'] && files['Daily/2026-10-30.md'].text };
+      out.trashed = trashed;
+      // nothing changed: nothing written
+      let writes = 0; pl.app.vault.modify = async (f, text) => { writes++; f.text = text; };
+      await pl.syncCalendar();
+      out.writes = writes;
       return out;
     });
-    assert.equal(r.shown, '26 Oct 2026');
-    assert.equal(r.opened, 'Daily/2026-10-26.md', 'the day\'s daily note opened');
-    assert.match(r.text || '', /^# 2026-10-26\nDate: 2026-10-26\n/, 'made from the daily notes\' template');
-    assert.equal(r.picker, false, 'a click: no date picker');
-    assert.equal(r.shiftPicker, true, 'Shift + click: change the date');
+    assert.equal(r.d26, '# 2026-10-26\n\n%% lp-dates %%\n- [[Lesson#Lesson|Lesson]]\n%% /lp-dates %%\n', 'the note\'s date: its first title, in a daily note made from the template');
+    assert.equal(r.d28, 'my own words\n\n%% lp-dates %%\n- [[Lesson#What is life?|What is life?]] · Lesson\n%% /lp-dates %%\n', 'a page date: that page\'s title, under what you wrote');
+    assert.equal(r.after.d26, 'gone', 'the date taken away: the daily note made for it deleted');
+    assert.equal(r.after.d28, 'my own words\n', 'the date changed: its link gone, your words kept');
+    assert.match(r.after.d30 || '', /- \[\[Lesson#What is life\?\|What is life\?\]\] · Lesson/, 'and on its new day');
+    assert.deepEqual(r.trashed, ['Daily/2026-10-26.md']);
+    assert.equal(r.writes, 0);
   } finally {
     await context.close();
   }
@@ -134,7 +146,7 @@ test('the date can be changed: click it, pick a date, it goes into the date prop
       pl.layout(view, pl.states.get(view));
       const d = view.querySelector('.lp-prop-date');
       const shown = d.textContent;
-      d.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+      d.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       const input = document.querySelector('.lp-date-picker');
       const out = { shown, type: input.type, value: input.value };
       input.value = '2026-11-05';
@@ -142,7 +154,7 @@ test('the date can be changed: click it, pick a date, it goes into the date prop
       out.saved = fm.Date;
       out.closed = !document.querySelector('.lp-date-picker');
       // Esc: no change
-      view.querySelector('.lp-prop-date').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+      view.querySelector('.lp-prop-date').dispatchEvent(new MouseEvent('click', { bubbles: true }));
       const again = document.querySelector('.lp-date-picker');
       again.value = '2020-01-01';
       again.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -187,7 +199,7 @@ for (const [mode, cssPaging] of [['plugin pagination', false], ['CSS pagination'
           return [d.textContent, Math.floor(y / P), Math.round(y - Math.floor(y / P) * P) < 60];
         });
         // page 3 has no date of its own: click it and pick one
-        view.querySelectorAll('h1')[2].querySelector('.lp-prop-date').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+        view.querySelectorAll('h1')[2].querySelector('.lp-prop-date').dispatchEvent(new MouseEvent('click', { bubbles: true }));
         const input = document.querySelector('.lp-date-picker');
         const startsFrom = input.value;
         input.value = '2026-11-02';

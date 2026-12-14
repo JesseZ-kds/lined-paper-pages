@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.53.0] - 2026-12-14
+
+### Changed
+- **Dates on the calendar** (in place of 1.52.0's date that opened its day). Every date given to a
+  page, a lined-paper note's date (its first title) and each of its page dates, is linked from that
+  day's daily note, to the page's title (`[[Lesson#What is life?|What is life?]] · Lesson`): what the
+  Calendar plugin opens for that day. The links sit in a part of the daily note the plugin keeps
+  (`%% lp-dates %%` … `%% /lp-dates %%`, hidden in reading view); what you write there is never
+  touched. A date taken away or changed, a note moved, renamed or deleted: its link goes (and moves
+  to the new day); a daily note made only for the links is deleted once it is empty. The daily
+  notes' folder, format and template are your Daily notes (or Periodic Notes) settings. *Settings →
+  Pages → Dates on the calendar* (on).
+- A click on the date in a title bar changes it again (as before 1.52.0).
+
 ## [1.52.0] - 2026-12-14
 
 ### Added

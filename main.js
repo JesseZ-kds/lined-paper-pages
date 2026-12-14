@@ -52,8 +52,8 @@ const SETTINGS = [
   { key: 'lp-hand-title', type: 'font', def: 'Caveat', name: 'Title font' },
   { key: 'auto-break', type: 'toggle', cls: 'lp-no-auto-break', invert: true, def: true, name: 'Start a new page at every # title',
     desc: 'Every # title after the note\'s own title starts a new page and is that page\'s title, as if [!nextpage] were written above it.' },
-  { key: 'date-calendar', type: 'toggle', cls: 'lp-date-no-calendar', invert: true, def: true, name: 'A date opens its day (Calendar)',
-    desc: 'Click the date in a title bar: that day\'s daily note, the one the Calendar plugin opens for it (made if it is not there yet, from your daily notes\' folder, format and template). Shift + click or right-click: change the date. Off: a click changes the date.' },
+  { key: 'date-calendar', type: 'toggle', cls: 'lp-date-no-calendar', invert: true, def: true, name: 'Dates on the calendar',
+    desc: 'Each page given a date (a note\'s date, and its page dates) is linked from that day\'s daily note, to its title: what the Calendar plugin opens for that day. A date taken away or changed, or a note moved, and the link goes with it; a daily note made for it alone is deleted once it is empty. Uses your daily notes\' folder, format and template (Settings → Daily notes).' },
   { key: 'table-gap', type: 'toggle', cls: 'lp-table-gap', def: false, name: 'A line under a table\'s header row',
     desc: 'Leave an empty ruled line between a table\'s header row and its other rows. Off: the rows follow the header straight away (an empty row typed there as a gap is left out).' },
   { key: 'links', type: 'toggle', cls: 'lp-link-underline', def: false, name: 'Underline links',
@@ -1423,6 +1423,33 @@ function dayOf(text) {
   const k = m ? MONTHS.indexOf(m[2]) : -1;
   return k < 0 ? '' : `${m[3]}-${String(k + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
 }
+// Dates on the calendar. notes: [{ path, name, fm, titles }] → { '2026-12-23': ['- [[Lesson#IVF|IVF]] · Lesson'] }:
+// a note's date for its first title (the note itself without one), each page date for its title.
+function calendarLinks(notes) {
+  const days = {};
+  const add = (d, line) => { if (d) (days[d] = days[d] || []).push(line); };
+  for (const n of notes) {
+    const target = n.path.replace(/\.md$/i, ''), k = dateKey(n.fm);
+    const first = k ? dayOf(formatDate(n.fm[k])) : '';
+    const link = (t) => {
+      const shown = titleKey(t) || n.name;
+      const head = String(t || '').replace(/[#|^[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+      return `- [[${target}${head ? '#' + head : ''}|${shown.replace(/[|\]]/g, '')}]]${shown === n.name ? '' : ' · ' + n.name}`;
+    };
+    if (!n.titles.length) { add(first, link('')); continue; }
+    const pages = pageDatesFor(n.titles, n.fm['page-dates']);
+    n.titles.forEach((t, i) => add(i ? dayOf(formatDate(pages[i])) : first, link(t)));
+  }
+  for (const d of Object.keys(days)) days[d] = [...new Set(days[d])];
+  return days;
+}
+// a daily note's text with its links (the part the plugin keeps) put in, changed or taken out
+const DAY_LINKS_RE = /\n*%% lp-dates %%[\s\S]*?%% \/lp-dates %%\n?/;
+function withDayLinks(text, lines) {
+  const block = lines.length ? ['%% lp-dates %%', ...lines, '%% /lp-dates %%'].join('\n') : '';
+  const rest = String(text || '').replace(DAY_LINKS_RE, '\n').replace(/\s*$/, '');
+  return block ? (rest ? rest + '\n\n' : '') + block + '\n' : (rest ? rest + '\n' : '');
+}
 function frontmatterDate(fm) {
   const k = dateKey(fm);
   return k ? formatDate(fm[k]) : '';
@@ -2749,6 +2776,9 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.53.0': [
+    ['Calendar', 'every date given to a page is linked from that day\'s daily note, to the page\'s title; a date taken away or changed, and the link goes with it (an empty daily note made for it, too). A click on a date changes it again.'],
+  ],
   '1.52.0': [
     ['Subjects', 'Settings → Subjects: a checkbox for each thing the master page, the canvas, the bases and the list show. No dates in any; notes still in date order.'],
     ['Move to a unit', 'Note: move to a subject\'s unit (or right-click a note): type a few letters of the unit, Enter.'],
@@ -3643,7 +3673,6 @@ module.exports = class LinedPaperPages extends Plugin {
     }, true);
     // the date in the title bar (reading view): click it to change it
     this.registerDomEvent(document, 'click', (e) => this.onDateClick(e), true);
-    this.registerDomEvent(document, 'contextmenu', (e) => this.onDateClick(e), true);
     // (a note's menu, in the files and in Subjects: Move to a subject's unit)
     if (this.app.workspace && this.app.workspace.on) this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => {
       if (!file || file.children || !menu || !menu.addItem) return;
@@ -3672,8 +3701,11 @@ module.exports = class LinedPaperPages extends Plugin {
       for (const ev of ['create', 'delete']) this.registerEvent(this.app.vault.on(ev, (f) => f && this.scheduleSubjects(f.path)));
       this.registerEvent(this.app.vault.on('rename', (f, old) => { if (f) { this.scheduleSubjects(f.path); this.scheduleSubjects(old); } }));
       this.registerEvent(this.app.metadataCache.on('changed', (f) => f && this.scheduleSubjects(f.path)));
+      // (dates on the calendar: a date given, changed or taken away; a note moved or deleted)
+      this.registerEvent(this.app.metadataCache.on('changed', (f) => { if (f && !(this.settings._calendarMade || {})[f.path]) this.scheduleCalendar(); }));
+      for (const ev of ['rename', 'delete']) this.registerEvent(this.app.vault.on(ev, () => this.scheduleCalendar()));
       this.registerEvent(this.app.workspace.on('layout-change', () => { window.clearTimeout(this._sweepT); this._sweepT = window.setTimeout(() => this.sweepPrintOnly().catch(() => {}), 1500); }));
-      if (this.app.workspace.onLayoutReady) this.app.workspace.onLayoutReady(() => { this.sweepPrintOnly().catch(() => {}); this.removeExample().catch(() => {}); this.scheduleSubjects(); this.scheduleFormatDeck(null); window.setTimeout(() => this.loadNotice(), 2500); });
+      if (this.app.workspace.onLayoutReady) this.app.workspace.onLayoutReady(() => { this.sweepPrintOnly().catch(() => {}); this.removeExample().catch(() => {}); this.scheduleSubjects(); this.scheduleCalendar(); this.scheduleFormatDeck(null); window.setTimeout(() => this.loadNotice(), 2500); });
     }
     // cue cards: a ```cuecards block drawn as cards; the cards beside a note (a side panel)
     if (this.registerMarkdownCodeBlockProcessor) this.registerMarkdownCodeBlockProcessor('cuecards', (src, el, ctx) => this.renderCueBlock(src, el, ctx && ctx.sourcePath));
@@ -3827,7 +3859,7 @@ module.exports = class LinedPaperPages extends Plugin {
     this.applyPaperThemes();
     try { this.syncToolbars(); } catch (e) { /* */ }
     // (a setting changed: the subjects' pages made again too, once the vault is there)
-    if (this._settingsApplied && this.app.vault && this.app.vault.getAbstractFileByPath) this.scheduleSubjects();
+    if (this._settingsApplied && this.app.vault && this.app.vault.getAbstractFileByPath) { this.scheduleSubjects(); this.scheduleCalendar(); }
     this._settingsApplied = true;
     // (cue card pages: laid out again for the size / the way of printing, their text fitted again)
     try { layoutCards(document.body, this.settings); this.redrawCueBlocks(); document.querySelectorAll('.lp-card-face').forEach((f) => { delete f.dataset.fit; }); window.setTimeout(() => fitCards(document.body), 50); } catch (e) { /* */ }
@@ -6263,16 +6295,12 @@ module.exports = class LinedPaperPages extends Plugin {
     }
   }
 
-  // a click on the date in a title bar: that day's daily note (as the Calendar plugin opens it);
-  // Shift + click or right-click (or with "A date opens its day" off, a click): change the date
   onDateClick(e) {
     const d = e.target && e.target.closest && e.target.closest('.lp-prop-date');
     const view = d && d.closest(SEL_VIEW);
     if (!view) return;
     e.preventDefault();
     e.stopPropagation();
-    const day = e.type === 'click' && !e.shiftKey && this.settings['date-calendar'] !== false && dayOf(d.textContent);
-    if (day) { this.openDay(day, e.ctrlKey || e.metaKey).catch((err) => new Notice('Lined Paper Pages: ' + (err && err.message ? err.message : err))); return; }
     this.editDate(view, d, parseInt(d.dataset.lpPage || '0', 10) || 0);
   }
   // The daily notes' settings, as the Calendar plugin reads them: Periodic Notes' (when it is on),
@@ -6296,28 +6324,73 @@ module.exports = class LinedPaperPages extends Plugin {
     const dir = String(folder || '').replace(/^\/+|\/+$/g, '');
     return (dir ? dir + '/' : '') + name + '.md';
   }
-  // open a day's daily note (made first if it is not there, from the daily notes' template)
-  async openDay(day, newTab = false) {
-    const app = this.app, v = app.vault, path = this.dailyNotePath(day);
-    let file = v.getAbstractFileByPath(path);
-    if (!file) {
+  // the text a new daily note starts with: the daily notes' template, filled in for that day
+  async dailyTemplate(day, path) {
+    const v = this.app.vault, { template } = this.dailyNoteSettings();
+    const tpl = template && (v.getAbstractFileByPath(template) || v.getAbstractFileByPath(template + '.md'));
+    if (!tpl) return '';
+    const m = globalThis.moment ? globalThis.moment(day, 'YYYY-MM-DD') : null;
+    return (await v.read(tpl))
+      .replace(/{{\s*title\s*}}/gi, path.replace(/^.*\//, '').replace(/\.md$/, ''))
+      .replace(/{{\s*date\s*(?::([^}]*))?}}/gi, (x, f) => (m ? m.format((f || 'YYYY-MM-DD').trim()) : day))
+      .replace(/{{\s*time\s*(?::([^}]*))?}}/gi, (x, f) => (globalThis.moment ? globalThis.moment().format((f || 'HH:mm').trim()) : ''));
+  }
+  // Dates on the calendar: each dated page linked from its day's daily note (what the Calendar plugin
+  // opens for the day), in a part of it the plugin keeps: %% lp-dates %% … %% /lp-dates %%. A date
+  // taken away or changed, or a note moved, and its link goes; a daily note made only for the links is
+  // deleted once nothing else is in it. What you write in a daily note is never touched.
+  scheduleCalendar() {
+    window.clearTimeout(this._calendarT);
+    this._calendarT = window.setTimeout(() => this.syncCalendar().catch((e) => console.error('Lined Paper Pages: calendar', e)), 3000);
+  }
+  async syncCalendar() {
+    const app = this.app, v = app.vault, mc = app.metadataCache;
+    if (!v || !v.getMarkdownFiles || !mc || !mc.getFileCache) return;
+    const notes = this.settings['date-calendar'] === false ? [] : v.getMarkdownFiles().map((f) => {
+      const c = mc.getFileCache(f) || {}, fm = c.frontmatter;
+      if (!fm || ![].concat(fm.cssclasses || [], fm.cssclass || []).join(' ').split(/[\s,]+/).includes('lined-paper')) return null;
+      return { path: f.path, name: f.basename || f.path.replace(/^.*\//, '').replace(/\.md$/, ''), fm, titles: (c.headings || []).filter((h) => h.level === 1).map((h) => h.heading) };
+    }).filter(Boolean);
+    const days = calendarLinks(notes);
+    const old = this.settings._calendar || {}, made = { ...(this.settings._calendarMade || {}) };
+    const now = {};
+    for (const day of new Set([...Object.keys(old), ...Object.keys(days)])) {
+      const path = this.dailyNotePath(day), lines = days[day] || [];
+      if (old[day] && old[day] !== path) await this.writeDayLinks(old[day], day, [], made);
+      await this.writeDayLinks(path, day, lines, made);
+      if (lines.length) now[day] = path;
+    }
+    if (JSON.stringify(now) !== JSON.stringify(old) || JSON.stringify(made) !== JSON.stringify(this.settings._calendarMade || {})) {
+      this.settings._calendar = now;
+      this.settings._calendarMade = made;
+      await this.saveData(this.settings);
+    }
+    return now;
+  }
+  // a day's links into its daily note (made if it is not there; deleted again when the links were all
+  // it had). made: the daily notes made for the links, with the text each was made with.
+  async writeDayLinks(path, day, lines, made) {
+    const v = this.app.vault;
+    let f = v.getAbstractFileByPath(path);
+    if (!f) {
+      if (!lines.length) return;
       const dir = path.replace(/\/[^/]*$/, '');
       if (dir !== path && !v.getAbstractFileByPath(dir)) await v.createFolder(dir).catch(() => {});
-      let text = '';
-      const { template } = this.dailyNoteSettings();
-      const tpl = template && (v.getAbstractFileByPath(template) || v.getAbstractFileByPath(template + '.md'));
-      if (tpl) {
-        const m = globalThis.moment ? globalThis.moment(day, 'YYYY-MM-DD') : null;
-        text = (await v.read(tpl))
-          .replace(/{{\s*title\s*}}/gi, path.replace(/^.*\//, '').replace(/\.md$/, ''))
-          .replace(/{{\s*date\s*(?::([^}]*))?}}/gi, (x, f) => (m ? m.format((f || 'YYYY-MM-DD').trim()) : day))
-          .replace(/{{\s*time\s*(?::([^}]*))?}}/gi, (x, f) => (globalThis.moment ? globalThis.moment().format((f || 'HH:mm').trim()) : ''));
-      }
-      file = await v.create(path, text);
+      const start = await this.dailyTemplate(day, path);
+      made[path] = start;
+      await v.create(path, withDayLinks(start, lines));
+      return;
     }
-    await app.workspace.getLeaf(newTab ? 'tab' : false).openFile(file);
-    return file;
+    const text = await v.read(f), next = withDayLinks(text, lines);
+    if (!lines.length && path in made && next.trim() === String(made[path]).trim()) {
+      delete made[path];
+      if (this.app.fileManager && this.app.fileManager.trashFile) await this.app.fileManager.trashFile(f); else await v.trash(f, true);
+      return;
+    }
+    if (next === text) return;
+    if (v.process) await v.process(f, (t) => withDayLinks(t, lines)); else await v.modify(f, next);
   }
+
 
   // Change the date: a date picker over the date in the title bar (or, when the note has no date
   // yet, over the title bar's corner); the new date goes into the note's date property
