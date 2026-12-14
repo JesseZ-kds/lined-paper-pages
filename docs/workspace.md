@@ -69,15 +69,16 @@ Attachments/              pictures you paste
   Arrow colour in Subjects and the page takes it.
 
 - **The master page**, `Subjects/Subjects`: a row for each subject (its base, topics, notes,
-  questions, when last written), each subject's units, and the notes written last; with Show: Sem 1,
+  questions), each subject's units, and the notes written last (never with dates); with Show: Sem 1,
   only each subject and its units. Made again by itself a moment after anything in the subjects
   changes.
 - **A base in each subject**, `Subjects/English/English.base` (Obsidian's Bases: turn on *Settings →
   Core plugins → Bases*): a live table of the subject's notes, grouped by unit (with the units'
-  titles), with their date and when last written; a view for all, one for each semester (the
+  titles), in the order of their dates (no dates shown); a view for all, one for each semester (the
   semester shown opens first) and *Written lately*. Sort, filter or add columns as you like: a base
   you change is left as you made it. *Settings → Subjects → Master page and a base for each subject*
-  turns them off.
+  turns them off; the checkboxes under it choose what each of them (and the canvas, and the list)
+  shows.
 
 (The folder of subjects: *Settings → Definitions, quotes and diagrams → Folder of your subjects*. It
 is found however it is written, also inside another folder; with none, your vault's own folders are

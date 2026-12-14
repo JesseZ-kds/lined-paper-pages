@@ -84,6 +84,42 @@ test('the date property is shown in the title bar\'s corner, not written in the 
   }
 });
 
+test('a date opens its day: click the date in a title bar, that day\'s daily note opens (as the Calendar plugin names it: the daily notes\' folder, format and template), made if it is not there', async () => {
+  const { page, context } = await openReading(note, { theme: 'theme-light' });
+  try {
+    const r = await page.evaluate(async () => {
+      const pl = window.plugin;
+      const files = { 'Templates/Day.md': { path: 'Templates/Day.md', text: '# {{title}}\nDate: {{date}}\n' } };
+      let opened = null, picker = false;
+      pl.app.internalPlugins = { getPluginById: (id) => (id === 'daily-notes' ? { instance: { options: { format: 'YYYY-MM-DD', folder: 'Daily', template: 'Templates/Day' } } } : null) };
+      pl.app.vault = { ...(pl.app.vault || {}), getAbstractFileByPath: (p) => files[p] || null, read: async (f) => f.text,
+        createFolder: async (p) => { files[p] = { path: p, children: [] }; }, create: async (p, text) => (files[p] = { path: p, text }) };
+      pl.app.workspace = pl.app.workspace || {};
+      pl.app.workspace.getLeaf = () => ({ openFile: async (f) => { opened = f.path; } });
+      pl.editDate = () => { picker = true; };
+      pl.noteDateInfo = () => ({ file: {}, key: 'date', value: '2026-10-26' });
+      document.addEventListener('click', (e) => pl.onDateClick(e), true);
+      const view = document.querySelector('.markdown-preview-view');
+      pl.layout(view, pl.states.get(view));
+      const d = view.querySelector('.lp-prop-date');
+      d.click();
+      for (let i = 0; i < 20 && !opened; i++) await new Promise((res) => setTimeout(res, 20));
+      const out = { shown: d.textContent, opened, text: files['Daily/2026-10-26.md'] && files['Daily/2026-10-26.md'].text, picker };
+      // Shift + click: change the date instead
+      d.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+      out.shiftPicker = picker;
+      return out;
+    });
+    assert.equal(r.shown, '26 Oct 2026');
+    assert.equal(r.opened, 'Daily/2026-10-26.md', 'the day\'s daily note opened');
+    assert.match(r.text || '', /^# 2026-10-26\nDate: 2026-10-26\n/, 'made from the daily notes\' template');
+    assert.equal(r.picker, false, 'a click: no date picker');
+    assert.equal(r.shiftPicker, true, 'Shift + click: change the date');
+  } finally {
+    await context.close();
+  }
+});
+
 test('the date can be changed: click it, pick a date, it goes into the date property', async () => {
   const { page, context } = await openReading(note, { theme: 'theme-light' });
   try {
@@ -98,7 +134,7 @@ test('the date can be changed: click it, pick a date, it goes into the date prop
       pl.layout(view, pl.states.get(view));
       const d = view.querySelector('.lp-prop-date');
       const shown = d.textContent;
-      d.click();
+      d.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
       const input = document.querySelector('.lp-date-picker');
       const out = { shown, type: input.type, value: input.value };
       input.value = '2026-11-05';
@@ -106,7 +142,7 @@ test('the date can be changed: click it, pick a date, it goes into the date prop
       out.saved = fm.Date;
       out.closed = !document.querySelector('.lp-date-picker');
       // Esc: no change
-      view.querySelector('.lp-prop-date').click();
+      view.querySelector('.lp-prop-date').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
       const again = document.querySelector('.lp-date-picker');
       again.value = '2020-01-01';
       again.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -151,7 +187,7 @@ for (const [mode, cssPaging] of [['plugin pagination', false], ['CSS pagination'
           return [d.textContent, Math.floor(y / P), Math.round(y - Math.floor(y / P) * P) < 60];
         });
         // page 3 has no date of its own: click it and pick one
-        view.querySelectorAll('h1')[2].querySelector('.lp-prop-date').click();
+        view.querySelectorAll('h1')[2].querySelector('.lp-prop-date').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
         const input = document.querySelector('.lp-date-picker');
         const startsFrom = input.value;
         input.value = '2026-11-02';

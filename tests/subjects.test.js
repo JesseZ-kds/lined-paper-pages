@@ -328,6 +328,60 @@ test('the master page and a base for each subject: the base a live table of its 
   }
 });
 
+test('the design chosen with checkboxes (Settings → Subjects): what the master page, the canvas, the bases and the list show; never a date, notes in date order', async () => {
+  const { page, context } = await openReading({ name: 'design', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
+  try {
+    await page.evaluate(FAKES);
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin;
+      const { vault } = window.makeVault(plugin, {
+        'Subjects/RS/Sem 1/Unit 1/Abortion.md': '---\ndate: 2026-11-19\n---\n# Abortion',
+        'Subjects/RS/Sem 1/Unit 2/Euthanasia.md': '# e',
+        'Subjects/RS/Sem 2/Unit 3/IVF.md': '# i',
+        'Home.md': '',
+      });
+      vault.files['Subjects/RS/Sem 1/Unit 1/Abortion.md'].stat = { mtime: Date.now() };
+      const s = plugin.settings;
+      await plugin.writeSubjectContents();
+      const out = { all: vault.files['Subjects/Subjects.md'].text, base: vault.files['Subjects/RS/RS.base'].text };
+      await plugin.openSubjectsCanvas(true);
+      out.canvas = JSON.parse(vault.files['Subjects/Subjects.canvas'].text).nodes;
+      // everything off
+      for (const k of ['sj-switch', 'sj-summary', 'sj-table-counts', 'sj-units', 'sj-recent', 'sj-cv-title', 'sj-cv-notes', 'sj-cv-sems', 'sj-base-sems', 'sj-base-recent', 'sj-list-first']) s[k] = false;
+      await plugin.writeSubjectContents();
+      out.few = vault.files['Subjects/Subjects.md'].text;
+      out.base2 = vault.files['Subjects/RS/RS.base'].text;
+      await plugin.openSubjectsCanvas(true);
+      out.canvas2 = JSON.parse(vault.files['Subjects/Subjects.canvas'].text).nodes;
+      out.list = plugin.subjectsTree(plugin.vaultEntries(), 'Subjects', { list: true }).children.find((c) => c.name === 'RS').children.map((c) => c.path.replace(/^.*\//, ''));
+      s['sj-list-own'] = false;
+      out.list2 = plugin.subjectsTree(plugin.vaultEntries(), 'Subjects', { list: true }).children.find((c) => c.name === 'RS').children.map((c) => c.path.replace(/^.*\//, ''));
+      return out;
+    });
+    // all on (to start with): everything, but no date anywhere
+    assert.match(r.all, /Show: /);
+    assert.match(r.all, /\| Subject \| Topics \| Notes \| Questions \|\n/);
+    assert.match(r.all, /## Written last\n\n- \[\[Subjects\/RS\/Sem 1\/Unit 1\/Abortion\|Abortion\]\] · RS › /);
+    assert.doesNotMatch(r.all, /2026|Last written|Nov|Dec/, 'never a date on the master page');
+    assert.doesNotMatch(r.base, / - note\.date\n| - file\.mtime\n|displayName: (Date|Last written)/, 'no date columns in a base');
+    assert.match(r.base, /    sort:\n      - property: note.date\n        direction: ASC\n/, 'its notes in the order of their dates');
+    assert.ok(r.canvas.some((n) => n.id === 'lp-page-0-title'), 'a title card');
+    assert.ok(r.canvas.some((n) => n.type === 'group' && n.label === 'Sem 1'), 'a semester a box');
+    // all off
+    assert.doesNotMatch(r.few, /Show: |subjects · |Topics|## Written last|## RS/);
+    assert.match(r.few, /\| Subject \|\n\| --- \|\n\| \[\[Subjects\/RS\/RS.base\\\|RS\]\] \|\n/, 'the table: the subjects only');
+    assert.deepEqual(r.base2.match(/name: "[^"]+"/g), ['name: "All"'], 'All only');
+    assert.ok(!r.canvas2.some((n) => n.id === 'lp-page-0-title'), 'no title card');
+    assert.ok(!r.canvas2.some((n) => n.type === 'group' && n.label === 'Sem 1'), 'no semester box');
+    assert.deepEqual(r.canvas2.filter((n) => n.type === 'text').map((n) => n.text), ['## Sem 1 › Unit 1', '## Sem 1 › Unit 2', '## Sem 2 › Unit 3'], 'the units one under the other, names only');
+    assert.notEqual(r.list[0], 'RS.base', 'the base in its place, not first');
+    assert.ok(r.list.includes('RS.base'));
+    assert.ok(!r.list2.includes('RS.base'), 'the base left out of the list');
+  } finally {
+    await context.close();
+  }
+});
+
 test('a folder\'s title: "Unit 1" shown as "Unit 1 - Born a Crime" on the contents pages and the canvas; given in Subjects (Title) or on the canvas; kept when the folder is renamed', async () => {
   const { page, context } = await openReading({ name: 'titles', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
   try {
@@ -697,10 +751,14 @@ test('a title on a canvas card gets no date (the date in a title bar is a note\'
       const card = document.createElement('div'); card.innerHTML = '<h1>English</h1>';
       const node = document.createElement('div'); node.className = 'canvas-node'; node.appendChild(card); document.body.appendChild(node);
       pp.forEach((f) => f(card, { sourcePath: 'Subjects/Subjects.canvas', getSectionInfo: () => null }));
-      return { note: note.querySelector('h1').textContent, card: card.querySelector('h1').textContent };
+      // (a card's title drawn before it is on the canvas, with no source: no properties of its own)
+      const loose = document.createElement('div'); loose.innerHTML = '<h1>Science</h1>';
+      pp.forEach((f) => f(loose, { sourcePath: '', getSectionInfo: () => null }));
+      return { note: note.querySelector('h1').textContent, card: card.querySelector('h1').textContent, loose: loose.querySelector('h1').textContent };
     });
     assert.match(r.note, /Lesson.*2026|Lesson.*Dec/, 'a note\'s title: its date');
     assert.equal(r.card, 'English', 'a canvas card\'s title: no date');
+    assert.equal(r.loose, 'Science', 'a title without properties of its own: no date (not the last note\'s)');
   } finally {
     await context.close();
   }

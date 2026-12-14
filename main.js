@@ -52,6 +52,8 @@ const SETTINGS = [
   { key: 'lp-hand-title', type: 'font', def: 'Caveat', name: 'Title font' },
   { key: 'auto-break', type: 'toggle', cls: 'lp-no-auto-break', invert: true, def: true, name: 'Start a new page at every # title',
     desc: 'Every # title after the note\'s own title starts a new page and is that page\'s title, as if [!nextpage] were written above it.' },
+  { key: 'date-calendar', type: 'toggle', cls: 'lp-date-no-calendar', invert: true, def: true, name: 'A date opens its day (Calendar)',
+    desc: 'Click the date in a title bar: that day\'s daily note, the one the Calendar plugin opens for it (made if it is not there yet, from your daily notes\' folder, format and template). Shift + click or right-click: change the date. Off: a click changes the date.' },
   { key: 'table-gap', type: 'toggle', cls: 'lp-table-gap', def: false, name: 'A line under a table\'s header row',
     desc: 'Leave an empty ruled line between a table\'s header row and its other rows. Off: the rows follow the header straight away (an empty row typed there as a gap is left out).' },
   { key: 'links', type: 'toggle', cls: 'lp-link-underline', def: false, name: 'Underline links',
@@ -168,6 +170,22 @@ const SETTINGS = [
   { key: 'contents-pages', type: 'toggle', cls: 'lp-no-contents-pages', invert: true, def: true, name: 'Master page and a base for each subject',
     desc: 'The master page (Subjects/Subjects: every subject, its units, the notes written last) kept up to date, and in each subject a base (Subjects/English/English.base: a live table of its notes by unit, a view for each semester; Obsidian\'s Bases core plugin). A base you change yourself is left as you made it.' },
 
+  // (what the master page, the canvas, the bases and the list show: no dates in any, notes in date order)
+  { key: 'sj-switch', type: 'toggle', cls: 'lp-sj-no-switch', invert: true, def: true, name: 'Master page: the Show switch', desc: 'Show: All · Sem 1 · Sem 2, at its top.' },
+  { key: 'sj-summary', type: 'toggle', cls: 'lp-sj-no-summary', invert: true, def: true, name: 'Master page: the line at the top', desc: 'A link to the canvas, how many subjects and notes.' },
+  { key: 'sj-table', type: 'toggle', cls: 'lp-sj-no-table', invert: true, def: true, name: 'Master page: the table of subjects' },
+  { key: 'sj-table-counts', type: 'toggle', cls: 'lp-sj-no-table-counts', invert: true, def: true, name: 'Master page: topics, notes and questions in the table', desc: 'Off: the table lists the subjects only.' },
+  { key: 'sj-units', type: 'toggle', cls: 'lp-sj-no-units', invert: true, def: true, name: 'Master page: the units of each subject' },
+  { key: 'sj-unit-counts', type: 'toggle', cls: 'lp-sj-no-unit-counts', invert: true, def: true, name: 'Master page: how many notes in each unit' },
+  { key: 'sj-recent', type: 'toggle', cls: 'lp-sj-no-recent', invert: true, def: true, name: 'Master page: the notes written last', desc: 'Newest first; never with their dates.' },
+  { key: 'sj-cv-title', type: 'toggle', cls: 'lp-sj-no-cv-title', invert: true, def: true, name: 'Canvas: a title card on each subject', desc: 'Its name, linking its base.' },
+  { key: 'sj-cv-notes', type: 'toggle', cls: 'lp-sj-no-cv-notes', invert: true, def: true, name: 'Canvas: the notes on each card', desc: 'Off: a card for each unit, its name only.' },
+  { key: 'sj-cv-sems', type: 'toggle', cls: 'lp-sj-no-cv-sems', invert: true, def: true, name: 'Canvas: semesters as boxes', desc: 'A box for each semester with the cards of its units in it. Off: the cards one under the other.' },
+  { key: 'sj-cv-empty', type: 'toggle', cls: 'lp-sj-no-cv-empty', invert: true, def: true, name: 'Canvas: cards with nothing in them', desc: '"Nothing here yet".' },
+  { key: 'sj-base-sems', type: 'toggle', cls: 'lp-sj-no-base-sems', invert: true, def: true, name: 'Bases: a view for each semester', desc: 'Off: All only.' },
+  { key: 'sj-base-recent', type: 'toggle', cls: 'lp-sj-no-base-recent', invert: true, def: true, name: 'Bases: a "Written lately" view' },
+  { key: 'sj-list-own', type: 'toggle', cls: 'lp-sj-no-list-own', invert: true, def: true, name: 'Subjects: the master page and bases in the list' },
+  { key: 'sj-list-first', type: 'toggle', cls: 'lp-sj-no-list-first', invert: true, def: true, name: 'Subjects: the master page and bases first', desc: 'Off: in their places, by name.' },
   { section: 'Definitions, quotes and diagrams', desc: 'Definitions and quotes each get a page of their own (a note), embedded where you use them: Insert: definition / quote. Embedded blocks (![[Note#^id]]) all start on their line, and the writing after them on the next.' },
   { key: 'def-folder', type: 'path', def: 'Definitions', name: 'Folder for definitions',
     desc: 'Where Insert: definition makes the definition\'s page. Made if it is not there.' },
@@ -1395,6 +1413,15 @@ function dateKey(fm) {
   if (!fm || typeof fm !== 'object') return null;
   const keys = Object.keys(fm);
   return keys.find((x) => /^date$/i.test(x)) || keys.find((x) => /^created([ _-]?(at|on))?$/i.test(x)) || null;
+}
+// a date as shown ("23 Dec 2026", or 2026-12-23): the day, '2026-12-23' ('' when it is not one)
+function dayOf(text) {
+  const t = String(text || '').trim();
+  const iso = isoDate(t);
+  if (iso) return iso;
+  const m = /^(\d{1,2}) (\w{3}) (\d{4})$/.exec(t);
+  const k = m ? MONTHS.indexOf(m[2]) : -1;
+  return k < 0 ? '' : `${m[3]}-${String(k + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
 }
 function frontmatterDate(fm) {
   const k = dateKey(fm);
@@ -2713,6 +2740,10 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.52.0': [
+    ['Subjects', 'Settings → Subjects: a checkbox for each thing the master page, the canvas, the bases and the list show. No dates in any; notes still in date order.'],
+    ['Calendar', 'click the date in a title bar: that day\'s daily note (as the Calendar plugin opens it). Shift + click: change the date.'],
+  ],
   '1.51.0': [
     ['Bases', 'each subject has a base in place of its contents page: a live table of its notes by unit, a view for each semester (Bases on in Core plugins). The master page stays.'],
   ],
@@ -3372,17 +3403,19 @@ function titleFrom(name, typed) {
 }
 // pageOf(subject): its contents page, linked from its title on the canvas; labelOf(folder): its name
 // as shown (with its title)
-function subjectsCanvas(tree, old, colourOf = () => '', pageOf = () => '', labelOf = (n) => n.name) {
+function subjectsCanvas(tree, old, colourOf = () => '', pageOf = () => '', labelOf = (n) => n.name, o = {}) {
+  const on = (k) => o[k] !== false;
   const W = 640, GAP = 120, files = (n) => (n.folder ? n.children.flatMap(files) : [n]);
   const link = (f) => `- [[${f.ext === 'md' ? f.path.slice(0, -3) : f.path}|${f.name.replace(/[|\]]/g, '')}]]`;
   const nodes = [];
   tree.children.filter((s) => s.folder).forEach((s, i) => {
     const x = i * (W + GAP), id = 'lp-page-' + i;
-    let y = 150;
-    // a card: a heading and its notes, every card the same width
+    let y = on('titleCard') ? 150 : 40;
+    // a card: a heading and its notes (or the heading only), every card the same width
     const card = (cid, head, list) => {
-      const height = 56 + Math.max(1, list.length) * 32;
-      const c = { id: cid, type: 'text', x: x + 40, y, width: W - 80, height, text: `## ${head}\n` + (list.map(link).join('\n') || '*Nothing here yet*') };
+      if (!list.length && !on('empty')) return null;
+      const height = on('notes') ? 56 + Math.max(1, list.length) * 32 : 70;
+      const c = { id: cid, type: 'text', x: x + 40, y, width: W - 80, height, text: `## ${head}` + (on('notes') ? '\n' + (list.map(link).join('\n') || '*Nothing here yet*') : '') };
       y += height + 24;
       return c;
     };
@@ -3390,6 +3423,13 @@ function subjectsCanvas(tree, old, colourOf = () => '', pageOf = () => '', label
     s.children.filter((t) => t.folder).forEach((t, k) => {
       const units = t.children.filter((c) => c.folder);
       if (!units.length) { cards.push(card(`${id}-box-${k}`, labelOf(t), files(t))); return; }
+      if (!on('semBoxes')) {
+        // (no box: the semester's units one under the other, each named "Sem 1 › Unit 1")
+        units.forEach((u, j) => cards.push(card(`${id}-box-${k}-${j}`, `${labelOf(t)} › ${labelOf(u)}`, files(u))));
+        const own = t.children.filter((c) => !c.folder);
+        if (own.length) cards.push(card(`${id}-box-${k}-notes`, labelOf(t), own));
+        return;
+      }
       // (a folder of units, a semester: a box of its own named after it, each unit its card in it, as
       // big as any other; the semester's own notes a card of their own)
       const gy = y;
@@ -3397,13 +3437,14 @@ function subjectsCanvas(tree, old, colourOf = () => '', pageOf = () => '', label
       const own = t.children.filter((c) => !c.folder);
       const inner = units.map((u, j) => card(`${id}-box-${k}-${j}`, labelOf(u), files(u)));
       if (own.length) inner.push(card(`${id}-box-${k}-notes`, 'Notes', own));
+      if (!inner.some(Boolean)) { y = gy; return; }
       cards.push({ id: `${id}-sem-${k}`, type: 'group', x: x + 20, y: gy, width: W - 40, height: y - gy, label: labelOf(t) }, ...inner);
       y += 24;
     });
     const loose = s.children.filter((t) => !t.folder);
     if (loose.length) cards.push(card(`${id}-box-${cards.length}`, cards.length ? 'Other notes' : 'Notes', loose));
     nodes.push({ id, type: 'group', x, y: 0, width: W, height: Math.max(900, y + 16), label: labelOf(s), color: colourOf(s) || String((i % 6) + 1) },
-      { id: id + '-title', type: 'text', x: x + 40, y: 40, width: W - 80, height: 86, text: `# ${pageOf(s) ? wikilink(pageOf(s), labelOf(s)) : labelOf(s)}` }, ...cards);
+      ...(on('titleCard') ? [{ id: id + '-title', type: 'text', x: x + 40, y: 40, width: W - 80, height: 86, text: `# ${pageOf(s) ? wikilink(pageOf(s), labelOf(s)) : labelOf(s)}` }] : []), ...cards.filter(Boolean));
   });
   let data = {};
   try { data = old ? JSON.parse(old) : {}; } catch (e) { data = {}; }
@@ -3419,7 +3460,8 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // A subject's base (Obsidian's Bases: a live table of its notes, made again by Obsidian as they
 // change). s: { path, name }; folders: every folder in it [{ path, label: "Sem 1 › Unit 1 - Born a
 // Crime" }]; semesters: [{ name, path }]; show: the semester shown first; hidden: paths left out.
-function subjectBase(s, folders = [], semesters = [], show = '', hidden = []) {
+function subjectBase(s, folders = [], semesters = [], show = '', hidden = [], o = {}) {
+  const on = (k) => o[k] !== false;
   const q = (x) => JSON.stringify(String(x));
   // (a note's unit: the folders it is in, with their titles; none: "Not in a unit")
   let unit = `if(file.folder == ${q(s.path)}, "Not in a unit", file.folder.replace(${q(s.path + '/')}, "").split("/").join(" › "))`;
@@ -3427,20 +3469,22 @@ function subjectBase(s, folders = [], semesters = [], show = '', hidden = []) {
   const out = ['filters:', '  and:', `    - file.inFolder(${q(s.path)})`, '    - file.ext == "md"'];
   if (hidden.length) { out.push('    - not:'); for (const h of hidden) out.push(`        - ${/\.\w+$/.test(h) ? q('file.path == ' + q(h)) : `file.inFolder(${q(h)})`}`); }
   out.push('formulas:', `  unit: ${q(unit)}`,
-    'properties:', '  file.name:', '    displayName: Note', '  formula.unit:', '    displayName: Unit', '  note.date:', '    displayName: Date', '  file.mtime:', '    displayName: Last written',
+    'properties:', '  file.name:', '    displayName: Note', '  formula.unit:', '    displayName: Unit',
     'views:');
   const view = (name, filter) => {
     out.push('  - type: table', `    name: ${q(name)}`);
     if (filter) out.push('    filters:', '      and:', `        - file.inFolder(${q(filter)})`);
     out.push('    groupBy:', '      property: formula.unit', '      direction: ASC',
-      '    order:', '      - file.name', '      - note.date', '      - file.mtime',
+      // (no dates shown: the notes in the order of their dates, then by name)
+      '    order:', '      - file.name',
       '    sort:', '      - property: note.date', '        direction: ASC', '      - property: file.name', '        direction: ASC');
   };
   const first = show && semesters.find((x) => samePeriod(x.name, show));
-  if (first) view(first.name, first.path);
+  if (first && on('semViews')) view(first.name, first.path);
   view('All');
-  for (const x of semesters) if (x !== first) view(x.name, x.path);
-  out.push('  - type: table', '    name: "Written lately"', '    limit: 15', '    order:', '      - file.name', '      - formula.unit', '      - file.mtime',
+  if (on('semViews')) for (const x of semesters) if (x !== first) view(x.name, x.path);
+  // (the newest first, without their dates)
+  if (on('recent')) out.push('  - type: table', '    name: "Written lately"', '    limit: 15', '    order:', '      - file.name', '      - formula.unit',
     '    sort:', '      - property: file.mtime', '        direction: DESC');
   return out.join('\n') + '\n';
 }
@@ -3452,28 +3496,34 @@ const periodKey = (a) => String(a).trim().toLowerCase().replace(/^semester/, 'se
 const samePeriod = (a, b) => periodKey(a) === periodKey(b);
 // The master page. show: the semester shown ('' all); periods: the semesters there are (for the
 // switch at its top: Show: All · Sem 1 · Sem 2, each a link that switches to it).
-function subjectsMasterPage(subjects, recent, canvas, file = 'Subjects', show = '', periods = []) {
+// o: what it shows (Settings → Subjects); no dates anywhere on it
+function subjectsMasterPage(subjects, recent, canvas, file = 'Subjects', show = '', periods = [], o = {}) {
+  const on = (k) => o[k] !== false;
   const link = (t) => `[${t || 'All'}](obsidian://lined-paper-subjects?show=${encodeURIComponent(t)})`;
-  const switcher = periods.length ? 'Show: ' + ['', ...periods].map((t) => (samePeriod(t, show) ? `**${t || 'All'}**` : link(t))).join(' · ') : '';
+  const switcher = periods.length && on('switch') ? 'Show: ' + ['', ...periods].map((t) => (samePeriod(t, show) ? `**${t || 'All'}**` : link(t))).join(' · ') : '';
   const out = ['---', `format: ${OWN_PAGE}`, ...(periods.length ? [`show: ${show || 'All'}`] : []), '---', ...(file !== 'Subjects' ? ['# Subjects', ''] : []), ...(switcher ? [switcher, ''] : [])];
   if (show) {
     // (one semester: each subject, its units in it)
-    for (const s of subjects) out.push(`## ${wikilink(s.page, s.name)}`, '', s.units.length ? s.units.map((u) => `- ${u}`).join('\n') : '*Nothing in ' + show + '*', '');
+    for (const s of subjects) out.push(`## ${wikilink(s.page, s.name)}`, '', ...(on('units') ? [s.units.length ? s.units.map((u) => `- ${u}`).join('\n') : '*Nothing in ' + show + '*', ''] : []));
     if (!subjects.length) out.push('*No subjects yet: a folder in this folder for each one.*', '');
     return out.join('\n').replace(/\n+$/, '\n');
   }
-  out.push([canvas ? wikilink(canvas, 'Subjects canvas') : '', plural(subjects.length, 'subject'), plural(subjects.reduce((n, s) => n + s.notes, 0), 'note')].filter(Boolean).join(' · '), '');
+  if (on('summary')) out.push([canvas ? wikilink(canvas, 'Subjects canvas') : '', plural(subjects.length, 'subject'), plural(subjects.reduce((n, s) => n + s.notes, 0), 'note')].filter(Boolean).join(' · '), '');
   if (subjects.length) {
-    out.push('| Subject | Topics | Notes | Questions | Last written |', '| --- | --- | --- | --- | --- |');
-    for (const s of subjects) out.push(`| ${wikilink(s.page, s.name, true)} | ${s.topics.length} | ${s.notes} | ${s.cues} | ${s.last || ''} |`);
-    out.push('');
-    for (const s of subjects) {
+    if (on('table')) {
+      const counts = on('tableCounts');
+      out.push(counts ? '| Subject | Topics | Notes | Questions |' : '| Subject |', counts ? '| --- | --- | --- | --- |' : '| --- |');
+      for (const s of subjects) out.push(`| ${wikilink(s.page, s.name, true)} |` + (counts ? ` ${s.topics.length} | ${s.notes} | ${s.cues} |` : ''));
+      out.push('');
+    }
+    if (on('units')) for (const s of subjects) {
       if (!s.topics.length) continue;
       const count = (t) => t.notes.length + (t.subs || []).reduce((n, u) => n + u.notes.length, 0);
-      out.push(`## ${s.name}`, '', s.topics.map((t) => [`- ${t.name} (${count(t)})`, ...(t.subs || []).map((u) => `  - ${u.name} (${u.notes.length})`)].join('\n')).join('\n'), '');
+      const n = (k) => (on('unitCounts') ? ` (${k})` : '');
+      out.push(`## ${s.name}`, '', s.topics.map((t) => [`- ${t.name}${n(count(t))}`, ...(t.subs || []).map((u) => `  - ${u.name}${n(u.notes.length)}`)].join('\n')).join('\n'), '');
     }
   } else out.push('*No subjects yet: a folder in this folder for each one.*', '');
-  if (recent.length) out.push('## Written last', '', ...recent.map((n) => `- ${wikilink(n.path, n.name)} · ${n.subject}${n.topic ? ' › ' + n.topic : ''}${n.day ? ' · ' + n.day : ''}`), '');
+  if (recent.length && on('recent')) out.push('## Written last', '', ...recent.map((n) => `- ${wikilink(n.path, n.name)} · ${n.subject}${n.topic ? ' › ' + n.topic : ''}`), '');
   return out.join('\n').replace(/\n+$/, '\n');
 }
 
@@ -3545,7 +3595,10 @@ module.exports = class LinedPaperPages extends Plugin {
       if (ctx && ctx.frontmatter) this.exportFm = ctx.frontmatter;
       // (not on a canvas: its cards are not a note's pages, and have no date)
       const onCanvas = (ctx && /\.canvas$/i.test(ctx.sourcePath || '')) || el.closest('.canvas-node, .canvas-wrapper');
-      if (!onCanvas && !el.closest('.markdown-reading-view')) sectionDates(el, ctx, (ctx && ctx.frontmatter) || this.exportFm);
+      // (a note's own properties; a note printed before's only in that print: a card on a canvas, or a
+      // title anywhere else without properties of its own, is drawn before it is put anywhere, with none)
+      const datesFrom = (ctx && ctx.frontmatter) || (el.closest('.print') ? this.exportFm : null);
+      if (!onCanvas && !el.closest('.markdown-reading-view')) sectionDates(el, ctx, datesFrom);
       const prep = () => { if (onCards(el)) return; if (el.querySelector('.lp-cards')) { layoutCards(el, this.settings); fitCards(el); } drawArrows(el); markBullets(el, ctx); dropBlankLines(el); try { this.reviseButton(el, ctx); } catch (e) { /* */ } if (!el.closest('.markdown-reading-view')) { unwrapQuotedBlocks(el); liftSummaries(el); unwrapCalloutEmbeds(el); tidyEmbedLines(el); markEmptyHeads(el); evenRows(el); roundTables(el); roundDiagrams(el); alignEmbeds(el); alignEmbedCopies(el); fitTitles(el); } addSummarySizer(el); const v = el.closest('.print, .markdown-preview-view'); if (v && !el.closest('.markdown-reading-view')) { autoBreaks(v); anchorMidSummaries(v); } };
       prep();
       // (embeds fill in later still: look again whenever something inside changes, for a while)
@@ -3580,6 +3633,7 @@ module.exports = class LinedPaperPages extends Plugin {
     }, true);
     // the date in the title bar (reading view): click it to change it
     this.registerDomEvent(document, 'click', (e) => this.onDateClick(e), true);
+    this.registerDomEvent(document, 'contextmenu', (e) => this.onDateClick(e), true);
     // (highlights in a colour of their own, as they appear while you write: drawn in that colour)
     if (typeof MutationObserver !== 'undefined' && document.body) {
       const mo = new MutationObserver((list) => {
@@ -4418,6 +4472,16 @@ module.exports = class LinedPaperPages extends Plugin {
     this._pageEditT = window.setTimeout(() => this.pageEdited(path).catch(() => {}), 3000);
   }
   // the semester shown ('' everything): Settings → Subjects → Show only, the master's switch
+  // what each part of the subjects shows (Settings → Subjects: a checkbox each, all on to start with)
+  subjectsDesign() {
+    const on = (k) => this.settings[k] !== false;
+    return {
+      master: { switch: on('sj-switch'), summary: on('sj-summary'), table: on('sj-table'), tableCounts: on('sj-table-counts'), units: on('sj-units'), unitCounts: on('sj-unit-counts'), recent: on('sj-recent') },
+      canvas: { titleCard: on('sj-cv-title'), notes: on('sj-cv-notes'), semBoxes: on('sj-cv-sems'), empty: on('sj-cv-empty') },
+      bases: { semViews: on('sj-base-sems'), recent: on('sj-base-recent') },
+      list: { own: on('sj-list-own'), ownFirst: on('sj-list-first') },
+    };
+  }
   subjectsShow() { return String(this.settings['subjects-show'] || '').trim().replace(/^all$/i, ''); }
   async setSubjectsShow(t) {
     t = String(t || '').trim().replace(/^all$/i, '');
@@ -4523,7 +4587,7 @@ module.exports = class LinedPaperPages extends Plugin {
       (function walk(n, chain) { for (const c of n.children) if (c.folder) { const l = chain.concat(label(c)); folders.push({ path: c.path, label: l.join(' › ') }); walk(c, l); } })(raw, []);
       const semesters = raw.children.filter((c) => c.folder && PERIOD_RE.test(c.name)).map((c) => ({ name: c.name, path: c.path }));
       const hid = (this.settings._hidden || []).filter((h) => h.startsWith(s.path + '/'));
-      await this.writeBase(page, subjectBase(s, folders, semesters, show, hid));
+      await this.writeBase(page, subjectBase(s, folders, semesters, show, hid, this.subjectsDesign().bases));
       await this.dropOldContents(s);
       const all = [...topics.flatMap((t) => [...t.notes, ...t.subs.flatMap((u) => u.notes)]), ...loose.notes];
       const last = all.reduce((m, n) => Math.max(m, n.mtime || 0), 0);
@@ -4535,7 +4599,7 @@ module.exports = class LinedPaperPages extends Plugin {
     recent.sort((a, b) => b.mtime - a.mtime);
     pages[masterPath] = { subjects: subjects.map((x) => x.path) };
     this.settings._pages = pages;
-    await write(masterPath, subjectsMasterPage(rows, recent.filter((n) => n.mtime).slice(0, 10), v.getAbstractFileByPath(canvasPath) ? canvasPath : '', masterPath.replace(/^.*\//, '').replace(/\.md$/, ''), show, periods.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))));
+    await write(masterPath, subjectsMasterPage(rows, recent.filter((n) => n.mtime).slice(0, 10), v.getAbstractFileByPath(canvasPath) ? canvasPath : '', masterPath.replace(/^.*\//, '').replace(/\.md$/, ''), show, periods.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), this.subjectsDesign().master));
     return masterPath;
   }
   // a subject's base: Subjects/English/English.base
@@ -4603,7 +4667,8 @@ module.exports = class LinedPaperPages extends Plugin {
       const one = only[n.path] && kids.find((c) => c.folder && c.path === only[n.path]);
       if (one) kids = kids.filter(own).concat(one.children);
       kids = kids.filter((c) => (list && showHidden) || !hidden.has(c.path));
-      kids = list ? kids.filter(own).concat(kids.filter((c) => !own(c))) : kids.filter((c) => !own(c));
+      const d = this.subjectsDesign().list;
+      kids = !list || !d.own ? kids.filter((c) => !own(c)) : d.ownFirst ? kids.filter(own).concat(kids.filter((c) => !own(c))) : kids;
       return kids.map((c) => (c.folder ? { ...c, children: shape(c), shownIn: n.path } : { ...c, shownIn: n.path }));
     };
     const tree = { ...folderTree(entries, root), path: root };
@@ -4645,7 +4710,7 @@ module.exports = class LinedPaperPages extends Plugin {
     const old = file ? await v.read(file) : '';
     const arrows = this.settings._arrowColours || {};
     const tree = this.subjectsTree(entries, root);
-    const text = subjectsCanvas(tree, old, (s) => canvasOfArrow(arrows[s.path]), (s) => (this.settings['contents-pages'] !== false ? this.subjectBasePath(s) : ''), (n) => this.folderLabel(n));
+    const text = subjectsCanvas(tree, old, (s) => canvasOfArrow(arrows[s.path]), (s) => (this.settings['contents-pages'] !== false ? this.subjectBasePath(s) : ''), (n) => this.folderLabel(n), this.subjectsDesign().canvas);
     // (which page and which card is which folder, and each page's colour as written)
     const written = this.settings._canvasColours = {}, ids = this.settings._canvasIds = {};
     tree.children.filter((x) => x.folder).forEach((x, i) => {
@@ -6118,13 +6183,60 @@ module.exports = class LinedPaperPages extends Plugin {
     }
   }
 
+  // a click on the date in a title bar: that day's daily note (as the Calendar plugin opens it);
+  // Shift + click or right-click (or with "A date opens its day" off, a click): change the date
   onDateClick(e) {
     const d = e.target && e.target.closest && e.target.closest('.lp-prop-date');
     const view = d && d.closest(SEL_VIEW);
     if (!view) return;
     e.preventDefault();
     e.stopPropagation();
+    const day = e.type === 'click' && !e.shiftKey && this.settings['date-calendar'] !== false && dayOf(d.textContent);
+    if (day) { this.openDay(day, e.ctrlKey || e.metaKey).catch((err) => new Notice('Lined Paper Pages: ' + (err && err.message ? err.message : err))); return; }
     this.editDate(view, d, parseInt(d.dataset.lpPage || '0', 10) || 0);
+  }
+  // The daily notes' settings, as the Calendar plugin reads them: Periodic Notes' (when it is on),
+  // else the Daily notes core plugin's. { format, folder, template }
+  dailyNoteSettings() {
+    const app = this.app;
+    try {
+      const pn = app.plugins && app.plugins.getPlugin && app.plugins.getPlugin('periodic-notes');
+      const d = pn && pn.settings && pn.settings.daily;
+      if (d && d.enabled) return { format: d.format || 'YYYY-MM-DD', folder: d.folder || '', template: d.template || '' };
+    } catch (e) { /* */ }
+    let o = {};
+    try { const dn = app.internalPlugins && app.internalPlugins.getPluginById && app.internalPlugins.getPluginById('daily-notes'); o = (dn && dn.instance && dn.instance.options) || {}; } catch (e) { /* */ }
+    return { format: o.format || 'YYYY-MM-DD', folder: o.folder || '', template: o.template || '' };
+  }
+  // the daily note of a day ('2026-12-23'): its path, as the Calendar plugin names it
+  dailyNotePath(day) {
+    const { format, folder } = this.dailyNoteSettings();
+    const m = globalThis.moment ? globalThis.moment(day, 'YYYY-MM-DD', true) : null;
+    const name = m && m.isValid() ? m.format(format) : day;
+    const dir = String(folder || '').replace(/^\/+|\/+$/g, '');
+    return (dir ? dir + '/' : '') + name + '.md';
+  }
+  // open a day's daily note (made first if it is not there, from the daily notes' template)
+  async openDay(day, newTab = false) {
+    const app = this.app, v = app.vault, path = this.dailyNotePath(day);
+    let file = v.getAbstractFileByPath(path);
+    if (!file) {
+      const dir = path.replace(/\/[^/]*$/, '');
+      if (dir !== path && !v.getAbstractFileByPath(dir)) await v.createFolder(dir).catch(() => {});
+      let text = '';
+      const { template } = this.dailyNoteSettings();
+      const tpl = template && (v.getAbstractFileByPath(template) || v.getAbstractFileByPath(template + '.md'));
+      if (tpl) {
+        const m = globalThis.moment ? globalThis.moment(day, 'YYYY-MM-DD') : null;
+        text = (await v.read(tpl))
+          .replace(/{{\s*title\s*}}/gi, path.replace(/^.*\//, '').replace(/\.md$/, ''))
+          .replace(/{{\s*date\s*(?::([^}]*))?}}/gi, (x, f) => (m ? m.format((f || 'YYYY-MM-DD').trim()) : day))
+          .replace(/{{\s*time\s*(?::([^}]*))?}}/gi, (x, f) => (globalThis.moment ? globalThis.moment().format((f || 'HH:mm').trim()) : ''));
+      }
+      file = await v.create(path, text);
+    }
+    await app.workspace.getLeaf(newTab ? 'tab' : false).openFile(file);
+    return file;
   }
 
   // Change the date: a date picker over the date in the title bar (or, when the note has no date

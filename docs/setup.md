@@ -75,7 +75,7 @@ Then **the bookshelf icon** on the left (*Paper: subjects*) opens your subjects 
 
 | On | Off (not needed) |
 | --- | --- |
-| Templates (folder: **Templates**) · Canvas · **Bases** (a table of each subject's notes) · Outline · Backlinks · Bookmarks · Page preview · Workspaces · Command palette · File explorer · Search | Daily notes (use a lesson note instead) · Random note · Slides · Publish · Sync (unless you pay for it) |
+| Templates (folder: **Templates**) · Canvas · **Bases** (a table of each subject's notes) · Outline · Backlinks · Bookmarks · Page preview · Workspaces · Command palette · File explorer · Search · Daily notes (folder: **Daily**; with Calendar, a title bar's date opens its day) | Random note · Slides · Publish · Sync (unless you pay for it) |
 
 ### Hotkeys
 
@@ -98,6 +98,7 @@ Install **Style Settings** (Community plugins) to change AnuPpuccin's options, t
 ## 5. Other community plugins that work with it
 
 - **Editing Toolbar**: its bar stays clear of the Lined Paper toolbar; its highlights are kept.
+- **Calendar**: a month in the sidebar; a day opens its daily note. Click the date in a note's title bar and the same day's note opens (Shift + click changes the date). Set the daily notes' folder and template in *Settings → Daily notes*.
 - **Commander**: put any *Paper:* / *Insert:* command on a button; each has its own icon.
 - **Style Settings**: AnuPpuccin's options, and every Lined Paper option too.
 - Not needed: anything that also draws lined paper or Cornell notes (two would fight).

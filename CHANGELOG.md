@@ -6,6 +6,30 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.52.0] - 2026-12-14
+
+### Added
+- **What the subjects show, as checkboxes** (*Settings → Subjects*), all on to start with. Master
+  page: the Show switch, the line at the top, the table of subjects, its counts (topics, notes,
+  questions), each subject's units, how many notes in each unit, the notes written last. Canvas: a
+  title card on each subject, the notes on each card, semesters as boxes (off: the units' cards one
+  under the other, "Sem 1 › Unit 1"), cards with nothing in them. Bases: a view for each semester,
+  "Written lately". Subjects: the master page and bases in the list, and first in it. A change remakes
+  them all.
+- **A date opens its day (Calendar).** Click the date in a title bar: that day's daily note opens,
+  the one the Calendar plugin opens for that day (your daily notes' folder, format and template, or
+  Periodic Notes'), made if it is not there yet; Ctrl/Cmd + click in a new tab. Shift + click or
+  right-click changes the date. *Settings → Pages → A date opens its day* (off: a click changes it).
+
+### Changed
+- **No dates in the subjects.** The master page has no "Last written" column and no days beside the
+  notes written last; the bases show no Date or Last written columns. Notes are still in the order of
+  their dates (then by name); "Written lately", newest first.
+
+### Fixed
+- A title with no properties of its own (a card on the subjects canvas: "Science") no longer gets
+  the date of the last note shown beside it.
+
 ## [1.51.0] - 2026-12-14
 
 ### Changed
