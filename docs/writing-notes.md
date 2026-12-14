@@ -537,6 +537,10 @@ definition can be in many notes and stays the same in all of them.
 - **Insert: quote** (Alt + O; *linked here* has no hotkey of its own): asks for the author or
   source, a link to the source (optional) and the quote. The quote's title is its source, a link
   when you give one.
+- **Select text first**: Alt + F takes it as the word (Alt + O as the quote), and the page goes
+  where it was, never on a new line: a word in a sentence becomes a link to its definition that
+  still reads as your word (`[[IVF#^def|IVF]]`); a line of its own (or all of it selected) gets the
+  definition embedded on that line.
 
 A definition's page:
 

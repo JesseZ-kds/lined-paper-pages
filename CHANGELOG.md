@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.50.0] - 2026-12-14
+
+### Changed
+- **Insert: definition (Alt+F) with text selected** takes that text as the word (Insert: quote,
+  Alt+O, as the quote), and puts the page where it was instead of on a new line: part of a line (a
+  word in a sentence, a bullet's words) becomes a link to the definition that reads as what was
+  there (`[[IVF#^def|IVF]]`); a line of its own, or all of it selected, gets it embedded on that
+  line. Without a selection the same: on an empty line embedded there, in a line a link at the
+  cursor; never a new line.
+
+### Fixed
+- **page-dates showed in Properties as `{"What is life?":"2…`** (with a ? for its type): it was a
+  map, which Obsidian's Properties cannot show. It is now a list, one line for each later page:
+  `What is life? — 2026-12-10`. A note's page-dates written the old way (a map, or the list of dates
+  by place) is still read, and written the new way the next time the note changes.
+
 ## [1.49.2] - 2026-12-11
 
 ### Fixed

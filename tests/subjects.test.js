@@ -797,3 +797,44 @@ test('a title on a canvas card gets no date (the date in a title bar is a note\'
     await context.close();
   }
 });
+
+test('Alt+F with text selected: that text is the word; the definition goes where it was, never on a new line (a link reading as it, or embedded on a line of its own)', async () => {
+  // (Obsidian's Setting rows, enough for the box: a text field, a button)
+  const src = SRC.replace('MarkdownView: class {},', `MarkdownView: class {}, Setting: class { constructor(el) { this.el = el.appendChild(document.createElement('div')); }
+    setName() { return this; } setDesc() { return this; }
+    addText(f) { const i = this.el.appendChild(document.createElement('input')); const t = { inputEl: i, setPlaceholder() { return t; }, setValue(v) { i.value = v; return t; }, onChange(c) { i.addEventListener('input', () => c(i.value)); return t; } }; f(t); return this; }
+    addTextArea(f) { return this.addText(f); }
+    addButton(f) { const b = this.el.appendChild(document.createElement('button')); const o = { setButtonText(x) { b.textContent = x; return o; }, setCta() { return o; }, onClick(c) { b.addEventListener('click', c); return o; } }; f(o); return this; } },`);
+  const { page, context } = await openReading({ name: 'altf', cornell: true, blocks: [] }, { theme: 'theme-light', src });
+  try {
+    await page.evaluate(FAKES);
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin;
+      window.makeVault(plugin, {});
+      plugin.blockKnown = async () => {};
+      const run = async (text, from, to, kind = 'def') => {
+        const ed = window.makeEditor(text, from, to);
+        plugin.app.workspace.activeEditor = { editor: ed };
+        document.querySelectorAll('.modal').forEach((m) => m.remove());
+        plugin.newFormatNote(kind);
+        const modal = document.querySelector('.modal');
+        const first = [...modal.querySelectorAll('input')].map((i) => i.value).filter(Boolean)[0] || '';
+        modal.querySelector('button').click();
+        await new Promise((ok) => setTimeout(ok, 50));
+        return [first, ed.text];
+      };
+      return {
+        word: await run('>> - Some couples use IVF to have a child', { line: 0, ch: 22 }, { line: 0, ch: 25 }),
+        line: await run('>> Embryo', { line: 0, ch: 3 }, { line: 0, ch: 9 }),
+        empty: await run('>> ', { line: 0, ch: 3 }),
+        quote: await run('The foetus is not yet a person', { line: 0, ch: 0 }, { line: 0, ch: 30 }, 'quote'),
+      };
+    });
+    assert.deepEqual(r.word, ['IVF', '>> - Some couples use [[IVF#^def|IVF]] to have a child'], 'a word in a sentence: the word in the box; a link reading as it, in its place');
+    assert.deepEqual(r.line, ['Embryo', '>> ![[embryo#^def]]'], 'a line of its own selected: embedded on that line');
+    assert.equal(r.empty[1], '>> ', '(nothing typed for the word: nothing made)');
+    assert.equal(r.quote[0], 'The foetus is not yet a person', 'Alt+O: the selected text is the quote');
+  } finally {
+    await context.close();
+  }
+});

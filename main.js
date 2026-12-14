@@ -1494,10 +1494,21 @@ const listValue = (v) => (Array.isArray(v) ? v : v === null || v === undefined |
 // The dates of the later pages are kept by their # title, so a date stays with its page whatever
 // is added, moved or taken out round it:
 //     page-dates:
-//       IVF: 2026-11-19
-//       Abortion: 2026-11-26
-// (a title written twice: the second "Abortion (2)"). The list of older versions, by place, is read
-// too (and turned into this the next time the note changes).
+//       - IVF — 2026-11-19
+//       - Abortion — 2026-11-26
+// a list, as Obsidian's Properties shows one (a title written twice: the second "Abortion (2)"). The
+// older ones are read too, and turned into this the next time the note changes: a map (IVF:
+// 2026-11-19, which Properties could only show as {"IVF": …}) and a list of dates by place.
+const PAGE_DATE_SEP = ' — ';
+// page-dates as title → date, whichever way it is written; null: an older list by place
+function pageDatesEntries(v) {
+  if (v && typeof v === 'object' && !Array.isArray(v)) return Object.entries(v).map(([k, d]) => [String(k), d === null || d === undefined ? '' : String(d)]);
+  const list = listValue(v).filter((x) => x.trim());
+  if (!list.length || !list.every((x) => x.includes(PAGE_DATE_SEP))) return null;
+  return list.map((x) => { const i = x.lastIndexOf(PAGE_DATE_SEP); return [x.slice(0, i).trim(), x.slice(i + PAGE_DATE_SEP.length).trim()]; });
+}
+// title → date as the property is written: the list ("IVF — 2026-11-19"); null when there are none
+const pageDatesList = (map) => (map && Object.keys(map).length ? Object.entries(map).map(([k, d]) => k + PAGE_DATE_SEP + d) : null);
 const titleKey = (raw) => String(raw || '').replace(/<span[^>]*paper-date[\s\S]*?<\/span>/gi, '').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/<[^>]+>/g, '').replace(/[*_=~`]/g, '').replace(/\s+/g, ' ').trim();
 function titleKeys(titles) {
   const seen = {};
@@ -1516,9 +1527,9 @@ const renamed = (from, to) => {
 function pageDatesFor(titles, v) {
   const out = titles.map(() => '');
   if (v === null || v === undefined || v === '') return out;
-  if (Array.isArray(v) || typeof v !== 'object') { const list = listValue(v); titles.forEach((t, i) => { if (i) out[i] = list[i - 1] || ''; }); return out; }
+  const entries = pageDatesEntries(v);
+  if (!entries) { const list = listValue(v); titles.forEach((t, i) => { if (i) out[i] = list[i - 1] || ''; }); return out; }
   const keys = titleKeys(titles);
-  const entries = Object.entries(v).map(([k, d]) => [String(k), d === null || d === undefined ? '' : String(d)]);
   const used = new Set();
   keys.forEach((k, i) => { if (!i) return; const n = entries.findIndex(([key], j) => !used.has(j) && key === k); if (n >= 0) { used.add(n); out[i] = entries[n][1]; } });
   // (a title renamed, or one just written: the date left over that was its)
@@ -1603,8 +1614,9 @@ function addPageDate(editor) {
   const keys = titleKeys(titles);
   const out = {};
   keys.forEach((k, i) => { if (i === at) out[k] = iso; else if (i) { const ok = titleKeys(others)[i < at ? i : i - 1]; if (map[ok]) out[k] = map[ok]; } });
-  const yamlKey = (k) => (/^[\w][\w .()'’,&-]*$/.test(k) && !/:\s|\s$/.test(k) ? k : JSON.stringify(k));
-  const lines = ['page-dates:', ...Object.entries(out).map(([k, d]) => `  ${yamlKey(k)}: ${d}`)];
+  // (a list, as Properties shows one: "- IVF — 2026-11-19"; quoted where YAML needs it)
+  const yamlItem = (x) => (/:\s|^[\s'"[\]{}&*!|>%@`#,?-]|\s#|\s$/.test(x) ? JSON.stringify(x) : x);
+  const lines = ['page-dates:', ...(pageDatesList(out) || []).map((x) => `  - ${yamlItem(x)}`)];
   const text = lines.join('\n') + '\n';
   if (from < 0) { editor.replaceRange(text, { line: end, ch: 0 }); from = end; to = end; }
   else editor.replaceRange(text, { line: from, ch: 0 }, { line: to, ch: 0 });
@@ -2701,6 +2713,10 @@ date: {{date:YYYY-MM-DD}}
 
 // what's new in this version (shown once, after an update)
 const WHATS_NEW = {
+  '1.50.0': [
+    ['Page dates', 'shown in Properties as a list (What is life? — 10 Dec), not {"What is life?": …}.'],
+    ['Alt+F', 'select a word first: it is the word defined, and its definition goes in its place (a link reading as the word), not on a new line. Alt+O: the selected text is the quote.'],
+  ],
   '1.49.2': [
     ['Notes', 'lines typed one under another in the cues and notes are on the next ruled line again, not every other one.'],
   ],
@@ -5032,7 +5048,7 @@ module.exports = class LinedPaperPages extends Plugin {
     const fm = cache && cache.frontmatter;
     if (!fm || fm['page-dates'] === undefined || !app.fileManager || !app.fileManager.processFrontMatter) return false;
     const titles = (cache.headings || []).filter((h) => h.level === 1).map((h) => h.heading);
-    const want = pageDatesMap(titles, fm['page-dates']);
+    const want = pageDatesList(pageDatesMap(titles, fm['page-dates']));
     if (JSON.stringify(want) === JSON.stringify(fm['page-dates']) || (!want && (fm['page-dates'] === null || fm['page-dates'] === ''))) return false;
     await app.fileManager.processFrontMatter(file, (f) => { if (want) f['page-dates'] = want; else delete f['page-dates']; });
     return true;
@@ -5697,9 +5713,13 @@ module.exports = class LinedPaperPages extends Plugin {
   newFormatNote(kind, mode = 'embed') {
     const app = this.app, f = FORMATS[kind];
     const editor = app.workspace.activeEditor && app.workspace.activeEditor.editor;
+    // (text selected: the word (a definition) or the quote, and where the page goes in)
+    const from = editor && editor.getCursor('from'), to = editor && editor.getCursor('to');
+    const picked = editor && editor.getSelection ? plainText(editor.getSelection()).replace(/\s+/g, ' ').trim() : '';
     const fields = kind === 'def'
       ? [{ key: 'name', name: 'Word or name', required: true, placeholder: 'In vitro fertilisation (IVF)' }, { key: 'aliases', name: 'Abbreviations or other names', placeholder: 'IVF, test-tube conception (optional)', desc: 'Separated by commas. Added as aliases, with the name in other capitals.' }, { key: 'text', name: 'Definition', long: true }]
       : [{ key: 'author', name: 'Author or source', required: true, desc: 'The quote\'s title.' }, { key: 'link', name: 'Link to the source', placeholder: 'https://… (optional)', desc: 'Makes the title a link.' }, { key: 'aliases', name: 'Abbreviations or other names', placeholder: 'CCC (optional)', desc: 'Separated by commas. Added as aliases.' }, { key: 'text', name: 'Quote', long: true }];
+    if (picked) fields.find((x) => x.key === (kind === 'def' ? 'name' : 'text')).value = picked;
     askFields(app, kind === 'def' ? 'New definition' : 'New quote', fields, async (v) => {
       try {
         const set = this.settings[kind === 'def' ? 'def-folder' : 'quote-folder'];
@@ -5716,12 +5736,15 @@ module.exports = class LinedPaperPages extends Plugin {
         await this.blockKnown(file, f.id);
         const embed = mode === 'link' ? `[[${file.basename}#^${f.id}|${file.basename}]]` : `![[${file.basename}#^${f.id}]]`;
         if (editor) {
-          // (in a quote line, >> in the notes: there; else on a line of its own)
-          const cur = editor.getCursor(), line = editor.getLine(cur.line);
-          const q = /^(\s*(?:>\s?)+)/.exec(line);
-          if (q && !line.slice(q[0].length).trim()) editor.replaceRange(embed, { line: cur.line, ch: q[0].length }, { line: cur.line, ch: line.length });
-          else if (q) editor.replaceRange('\n' + q[0] + embed, { line: cur.line, ch: line.length });
-          else insertBlock(editor, embed + '\n|');
+          // Where the selection was (or the cursor), never on a new line: a line of its own (or all of
+          // it selected) takes the page embedded; part of a line, a link to it reading as what was there.
+          const line = editor.getLine(from.line), lead = (/^(\s*(?:>\s?)*)/.exec(line) || [''])[0];
+          const whole = from.line === to.line && !line.slice(lead.length, Math.max(lead.length, from.ch)).trim() && !line.slice(to.ch).trim();
+          const shown = (from.line === to.line && editor.getSelection().trim()) || (kind === 'def' ? v.name : v.author);
+          const put = whole ? embed : `[[${file.basename}#^${f.id}|${String(shown).replace(/[|\]]/g, '')}]]`;
+          const a = whole ? { line: from.line, ch: lead.length } : from, b = whole ? { line: from.line, ch: line.length } : to;
+          editor.replaceRange(put, a, b);
+          if (editor.setCursor) editor.setCursor({ line: a.line, ch: a.ch + put.length });
         } else {
           try { await navigator.clipboard.writeText(embed); } catch (e) { /* */ }
           new Notice(`Lined Paper Pages: ${f.label} page made. Its ${mode === 'link' ? 'link' : 'embed'} (copied): ${embed}`);
@@ -6123,7 +6146,7 @@ module.exports = class LinedPaperPages extends Plugin {
           const map = pageDatesMap(titles, fm['page-dates']) || {};
           const key = titleKeys(titles)[page];
           if (key) { if (v) map[key] = v; else delete map[key]; }
-          if (Object.keys(map).length) fm['page-dates'] = map; else delete fm['page-dates'];
+          if (Object.keys(map).length) fm['page-dates'] = pageDatesList(map); else delete fm['page-dates'];
           return;
         }
         const key = dateKey(fm) || 'date';

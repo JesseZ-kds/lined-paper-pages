@@ -656,13 +656,19 @@ test('page dates kept with their titles: a title taken out, its date taken out o
       plugin.noteDate = () => '5 Nov 2026';
       plugin.showNoteDates(view);
       const shown = [...view.querySelectorAll('h1 .lp-prop-date')].map((d) => d.textContent);
-      return { changed, after, again, writes, renamed, converted, shown };
+      // (the new list read back)
+      plugin.noteDateInfo = () => ({ file, fm: { date: '2026-11-05', 'page-dates': ['IVF — 2026-11-13', 'Euthanasia — 2026-11-27'] }, value: '2026-11-05', key: 'date' });
+      view.querySelectorAll('h1 .lp-prop-date').forEach((d) => d.remove());
+      plugin.showNoteDates(view);
+      const fromList = [...view.querySelectorAll('h1 .lp-prop-date')].map((d) => d.textContent).slice(1);
+      return { changed, after, again, writes, renamed, converted, shown, fromList };
     });
     assert.equal(r.changed, true);
-    assert.deepEqual(r.after, { IVF: '2026-11-12', Euthanasia: '2026-11-26' }, 'Abortion\'s date gone with its title');
+    assert.deepEqual(r.after, ['IVF — 2026-11-12', 'Euthanasia — 2026-11-26'], 'Abortion\'s date gone with its title (a list, as Properties shows one)');
     assert.equal(r.again, false, 'nothing written when nothing changes');
-    assert.deepEqual(r.renamed, { 'IVF treatment': '2026-11-12', Euthanasia: '2026-11-26' });
-    assert.deepEqual(r.converted, { IVF: '2026-11-12', Euthanasia: '2026-11-26' }, 'the old list turned into titles and dates');
+    assert.deepEqual(r.renamed, ['IVF treatment — 2026-11-12', 'Euthanasia — 2026-11-26']);
+    assert.deepEqual(r.converted, ['IVF — 2026-11-12', 'Euthanasia — 2026-11-26'], 'the old list turned into titles and dates');
+    assert.deepEqual(r.fromList, ['13 Nov 2026', '27 Nov 2026'], 'the list read back: each page its date');
     assert.equal(r.shown.length, 3);
     assert.deepEqual(r.shown.slice(1), ['12 Nov 2026', '26 Nov 2026'], 'each page its own date: ' + r.shown);
   } finally {

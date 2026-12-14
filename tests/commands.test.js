@@ -103,16 +103,20 @@ test('a title on a later page: today in page-dates, by its title (the other page
   // a 3rd title written (the cursor on it, not named yet): today, the others kept
   const e = editor('---\ndate: 2026-10-26\npage-dates:\n  Two: 2026-10-27\n---\n# One\n# Two\n\n# ', 8, 2);
   addPageDate(e);
-  assert.equal(e.text(), `---\ndate: 2026-10-26\npage-dates:\n  Two: 2026-10-27\n  Untitled: ${iso}\n---\n# One\n# Two\n\n# `);
+  assert.equal(e.text(), `---\ndate: 2026-10-26\npage-dates:\n  - Two — 2026-10-27\n  - Untitled — ${iso}\n---\n# One\n# Two\n\n# `, 'a list, as Properties shows one (the old map read)');
   assert.deepEqual(e.getCursor(), { line: 9, ch: 2 });
   // put between two pages: the later page keeps its own date (the list of older versions, by place, read)
   const f = editor('---\ndate: 2026-10-26\npage-dates: [2026-10-27]\n---\n# One\n# New page\n# Two', 5, 3);
   addPageDate(f);
-  assert.equal(f.text(), `---\ndate: 2026-10-26\npage-dates:\n  New page: ${iso}\n  Two: 2026-10-27\n---\n# One\n# New page\n# Two`);
+  assert.equal(f.text(), `---\ndate: 2026-10-26\npage-dates:\n  - New page — ${iso}\n  - Two — 2026-10-27\n---\n# One\n# New page\n# Two`);
+  // the list read back, and written again the same
+  const back = editor(f.text().replace('# Two', '# Two\n# '), 9, 2);
+  addPageDate(back);
+  assert.equal(back.text(), `---\ndate: 2026-10-26\npage-dates:\n  - New page — ${iso}\n  - Two — 2026-10-27\n  - Untitled — ${iso}\n---\n# One\n# New page\n# Two\n# `);
   // a title with a colon in it: written so it is still read right
   const g = editor('---\ndate: 2026-10-26\n---\n# One\n# Part 2: IVF', 4, 3);
   addPageDate(g);
-  assert.equal(g.text(), `---\ndate: 2026-10-26\npage-dates:\n  "Part 2: IVF": ${iso}\n---\n# One\n# Part 2: IVF`);
+  assert.equal(g.text(), `---\ndate: 2026-10-26\npage-dates:\n  - "Part 2: IVF — ${iso}"\n---\n# One\n# Part 2: IVF`);
   // the note's own title: nothing (its date is the date property)
   const h = editor('---\ndate: 2026-10-26\n---\n', 3, 0);
   addPageDate(h);
