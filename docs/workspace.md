@@ -42,6 +42,9 @@ Attachments/              pictures you paste
   Obsidian's own menu, and on a folder **New note** (a Cornell note from your template), **New
   folder**, **Title** and **Arrow colour** (its > in one of the theme's colours, or any colour; *The
   theme's colour* puts it back).
+- **Move a note into a unit**: *Note: move to a subject's unit* (give it a hotkey in *Settings →
+  Hotkeys*), or right-click a note, **Move to a subject's unit**: type a few letters of the unit,
+  subject or semester ("eng 1 born"), Enter. Its links are kept.
 - **Hide** anything from the list: right-click it, **Hide from Subjects**. The eye at the top shows
   what is hidden again (faded); right-click it, **Show here again**.
 - **Only one folder of a subject**: with English → Sem 1, Sem 2, right-click Sem 1, **Show only Sem 1

@@ -146,7 +146,7 @@ lists every one, with the keys you have.
 **Note:** review (cover the notes, or blank the highlighted words), study your cue cards (spaced
 repetition: each card back when it is due), make cue cards (ruled index cards to print: question on
 the front, answer on the back; edit them, or see them beside the note as you write), a topic's index,
-set the date. **Insert:** a diagram from a list, or a diagram, answer or practice questions from AI
+set the date, move to a subject's unit (pick it by typing a few letters: English › Sem 1 › Unit 1). **Insert:** a diagram from a list, or a diagram, answer or practice questions from AI
 (Gemini, or NotebookLM by copy and paste), a cue drafted for the selected notes, a summary from the cues. The same, and
 more, are buttons on the toolbar at the top of a lined-paper note.
 

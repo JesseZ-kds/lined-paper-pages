@@ -382,6 +382,41 @@ test('the design chosen with checkboxes (Settings → Subjects): what the master
   }
 });
 
+test('Note: move to a subject\'s unit: every folder of the subjects with its title (hidden ones left out); type a few letters, Enter: the note moved there (never over one)', async () => {
+  const { page, context } = await openReading({ name: 'moveunit', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
+  try {
+    await page.evaluate(FAKES);
+    const r = await page.evaluate(async () => {
+      const plugin = window.plugin;
+      const { vault } = window.makeVault(plugin, {
+        'Subjects/English/Sem 1/Unit 1/Act 1.md': '# a',
+        'Subjects/English/Sem 2/Unit 3/Poem.md': '# p',
+        'Subjects/Old/x.md': '# x',
+        'Inbox/Act 1.md': '# new',
+      });
+      plugin.settings._folderTitles = { 'Subjects/English/Sem 1/Unit 1': 'Born a Crime' };
+      plugin.settings._hidden = ['Subjects/Old'];
+      const moved = [];
+      plugin.app.fileManager = { renameFile: async (f, p) => { moved.push(p); } };
+      const labels = plugin.subjectFolders().map((f) => f.label);
+      const file = { path: 'Inbox/Act 1.md', name: 'Act 1.md', basename: 'Act 1', parent: { path: 'Inbox' } };
+      const m = plugin.askUnit(file);
+      const inp = document.querySelector('.modal input') || document.querySelector('input');
+      inp.value = 'born';
+      inp.dispatchEvent(new Event('input'));
+      const shown = [...document.querySelectorAll('.lp-unit-list .suggestion-item')].map((d) => d.textContent);
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      for (let i = 0; i < 20 && !moved.length; i++) await new Promise((res) => setTimeout(res, 20));
+      return { labels, shown, moved, m: !!m };
+    });
+    assert.deepEqual(r.labels, ['English', 'English › Sem 1', 'English › Sem 1 › Unit 1 - Born a Crime', 'English › Sem 2', 'English › Sem 2 › Unit 3']);
+    assert.deepEqual(r.shown, ['English › Sem 1 › Unit 1 - Born a Crime'], 'the folders matching what is typed');
+    assert.deepEqual(r.moved, ['Subjects/English/Sem 1/Unit 1/Act 1 2.md'], 'moved there; a note of that name there already: "Act 1 2"');
+  } finally {
+    await context.close();
+  }
+});
+
 test('a folder\'s title: "Unit 1" shown as "Unit 1 - Born a Crime" on the contents pages and the canvas; given in Subjects (Title) or on the canvas; kept when the folder is renamed', async () => {
   const { page, context } = await openReading({ name: 'titles', cornell: true, blocks: [] }, { theme: 'theme-light', src: SRC });
   try {

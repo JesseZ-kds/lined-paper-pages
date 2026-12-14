@@ -16,6 +16,9 @@ All notable changes to this project are documented here. The format follows
   under the other, "Sem 1 › Unit 1"), cards with nothing in them. Bases: a view for each semester,
   "Written lately". Subjects: the master page and bases in the list, and first in it. A change remakes
   them all.
+- **Note: move to a subject's unit.** Pick any folder in your subjects by typing a few letters of it
+  ("eng born": English › Sem 1 › Unit 1 - Born a Crime), Enter: the open note is moved there, its
+  links kept (a note there already with its name: "… 2"). Also on every note's right-click menu.
 - **A date opens its day (Calendar).** Click the date in a title bar: that day's daily note opens,
   the one the Calendar plugin opens for that day (your daily notes' folder, format and template, or
   Periodic Notes'), made if it is not there yet; Ctrl/Cmd + click in a new tab. Shift + click or

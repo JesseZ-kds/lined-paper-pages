@@ -2440,6 +2440,15 @@ function addPaperCommands(plugin) {
   add({ id: 'show-cue-cards', name: 'Note: show cue cards beside the note (as you write)', callback: () => plugin.showCardPanel() });
   add({ id: 'subjects', name: 'Paper: subjects (everything in the subjects folder, beside the files)', callback: () => plugin.showSubjects() });
   add({ id: 'subjects-contents', name: 'Paper: subjects contents pages (make them again now, and open the master)', callback: async () => { const p = await plugin.writeSubjectContents(); const f = app.vault.getAbstractFileByPath(p); if (f) app.workspace.getLeaf(false).openFile(f); } });
+  add({
+    id: 'move-to-unit', name: 'Note: move to a subject\'s unit (pick the folder: English › Sem 1 › Unit 1 - Born a Crime)',
+    checkCallback: (checking) => {
+      const file = app && app.workspace && app.workspace.getActiveFile && app.workspace.getActiveFile();
+      if (!file) return false;
+      if (!checking) plugin.askUnit(file);
+      return true;
+    },
+  });
   add({ id: 'subjects-canvas', name: 'Paper: subjects canvas (a page for each subject, quick links to its notes)', callback: () => plugin.openSubjectsCanvas() });
   add({
     id: 'edit-cue-cards', name: 'Note: edit cue cards (change, add, take out, move)',
@@ -2742,6 +2751,7 @@ date: {{date:YYYY-MM-DD}}
 const WHATS_NEW = {
   '1.52.0': [
     ['Subjects', 'Settings → Subjects: a checkbox for each thing the master page, the canvas, the bases and the list show. No dates in any; notes still in date order.'],
+    ['Move to a unit', 'Note: move to a subject\'s unit (or right-click a note): type a few letters of the unit, Enter.'],
     ['Calendar', 'click the date in a title bar: that day\'s daily note (as the Calendar plugin opens it). Shift + click: change the date.'],
   ],
   '1.51.0': [
@@ -3634,6 +3644,11 @@ module.exports = class LinedPaperPages extends Plugin {
     // the date in the title bar (reading view): click it to change it
     this.registerDomEvent(document, 'click', (e) => this.onDateClick(e), true);
     this.registerDomEvent(document, 'contextmenu', (e) => this.onDateClick(e), true);
+    // (a note's menu, in the files and in Subjects: Move to a subject's unit)
+    if (this.app.workspace && this.app.workspace.on) this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => {
+      if (!file || file.children || !menu || !menu.addItem) return;
+      menu.addItem((i) => i.setTitle('Move to a subject\'s unit').setIcon('folder-input').onClick(() => this.askUnit(file)));
+    }));
     // (highlights in a colour of their own, as they appear while you write: drawn in that colour)
     if (typeof MutationObserver !== 'undefined' && document.body) {
       const mo = new MutationObserver((list) => {
@@ -4851,6 +4866,71 @@ module.exports = class LinedPaperPages extends Plugin {
     if (moved) this.saveData(this.settings).catch(() => {});
   }
   // a box asking for a new folder's name, made in `parent`
+  // Every folder in the subjects, to move a note into: [{ path, label: "English › Sem 1 › Unit 1 -
+  // Born a Crime" }] (with their titles; what is hidden left out), in the order of the folders.
+  subjectFolders() {
+    const entries = this.vaultEntries(), root = this.subjectsRoot(entries);
+    const hidden = new Set(this.settings._hidden || []), out = [];
+    const walk = (n, trail) => {
+      for (const c of n.children) {
+        if (!c.folder || hidden.has(c.path)) continue;
+        const label = [...trail, this.folderLabel(c)];
+        out.push({ path: c.path, label: label.join(' › '), units: !c.children.some((x) => x.folder) });
+        walk(c, label);
+      }
+    };
+    walk(folderTree(entries, root), []);
+    return out;
+  }
+  // move a note into a folder (its links kept: Obsidian's own move); a note there by that name: "… 2"
+  async moveNoteTo(file, folder) {
+    const v = this.app.vault, dot = file.name.lastIndexOf('.');
+    const base = dot > 0 ? file.name.slice(0, dot) : file.name, ext = dot > 0 ? file.name.slice(dot) : '';
+    if (file.parent && file.parent.path === folder) return file.path;
+    let path = `${folder}/${base}${ext}`;
+    for (let i = 2; v.getAbstractFileByPath(path); i++) path = `${folder}/${base} ${i}${ext}`;
+    if (this.app.fileManager && this.app.fileManager.renameFile) await this.app.fileManager.renameFile(file, path);
+    else await v.rename(file, path);
+    new Notice(`Moved to ${folder}`);
+    return path;
+  }
+  // Note: move to a subject's unit: type a few letters of the unit (or subject, or semester), Enter
+  askUnit(file) {
+    const folders = this.subjectFolders();
+    if (!folders.length) { new Notice('Lined Paper Pages: no subjects yet (Paper: subjects, New subject)'); return null; }
+    const plugin = this;
+    if (OB.FuzzySuggestModal) {
+      const m = new (class extends OB.FuzzySuggestModal {
+        getItems() { return folders; }
+        getItemText(f) { return f.label; }
+        onChooseItem(f) { plugin.moveNoteTo(file, f.path).catch((e) => new Notice('Lined Paper Pages: ' + (e && e.message ? e.message : e))); }
+      })(this.app);
+      m.setPlaceholder(`Move "${file.basename || file.name}" to …`);
+      m.open();
+      return m;
+    }
+    // (without Obsidian's picker: a box to type in, the folders that match under it)
+    if (!Modal) return null;
+    const m = new Modal(this.app);
+    m.titleEl.setText(`Move "${file.basename || file.name}" to …`);
+    const inp = m.contentEl.appendChild(Object.assign(document.createElement('input'), { type: 'text', placeholder: 'Unit, subject or semester' }));
+    inp.style.width = '100%';
+    const list = m.contentEl.appendChild(document.createElement('div'));
+    list.className = 'lp-unit-list';
+    const pick = async (f) => { m.close(); await this.moveNoteTo(file, f.path); };
+    const draw = () => {
+      const words = inp.value.toLowerCase().split(/\s+/).filter(Boolean);
+      const shown = folders.filter((f) => words.every((w) => f.label.toLowerCase().includes(w)));
+      list.replaceChildren(...shown.map((f) => { const d = document.createElement('div'); d.className = 'suggestion-item'; d.textContent = f.label; d.addEventListener('click', () => pick(f)); return d; }));
+      return shown;
+    };
+    inp.addEventListener('input', draw);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const f = draw()[0]; if (f) pick(f); } });
+    draw();
+    m.open();
+    window.setTimeout(() => inp.focus(), 30);
+    return m;
+  }
   askFolder(title, parent, then) {
     if (!Modal) return;
     const m = new Modal(this.app);
